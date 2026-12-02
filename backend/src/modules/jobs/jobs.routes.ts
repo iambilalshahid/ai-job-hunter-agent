@@ -1,54 +1,31 @@
-import { createHash } from "node:crypto";
 import { Router } from "express";
-import { z } from "zod";
-import { env } from "../../config/env";
-import { prisma } from "../../lib/prisma";
-import { HttpError } from "../../middlewares/error-handler";
-import { JobStatus } from "../../../generated/prisma/client";
-import { scoreJob } from "./job-scorer";
+import { assertIngestApiKey, getJobById, ingestJob, listJobs, simulateJob } from "../../services/jobs.service";
+import { JobStatus } from "../../types";
+import { ingestSchema, parseOrThrow } from "../../validation";
 
 export const jobsRouter = Router();
 
-const ingestSchema = z.object({
-  source: z.enum(["WHATSAPP", "CAREER_PAGE", "EMAIL_ALERT"]),
-  sourceRef: z.string().optional(),
-  rawText: z.string().min(1),
-});
-
-function hashJobText(text: string): string {
-  const normalized = text.trim().toLowerCase().replace(/\s+/g, " ");
-  return createHash("sha256").update(normalized).digest("hex");
-}
-
 jobsRouter.post("/ingest", async (req, res, next) => {
   try {
-    if (env.INGEST_API_KEY && req.header("x-api-key") !== env.INGEST_API_KEY) {
-      throw new HttpError(401, "Invalid API key");
-    }
+    assertIngestApiKey(req.header("x-api-key"));
+    const input = parseOrThrow(ingestSchema, req.body, "Invalid job payload");
 
-    const parsed = ingestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new HttpError(400, "Invalid job payload");
-    }
-
-    const { source, sourceRef, rawText } = parsed.data;
-    const dedupeHash = hashJobText(rawText);
-
-    const existing = await prisma.job.findUnique({ where: { dedupeHash }, select: { id: true } });
-    if (existing) {
-      res.status(200).json({ status: "duplicate", id: existing.id });
+    const result = await ingestJob(input);
+    if (result.status === "duplicate" || result.status === "skipped_no_email") {
+      res.status(200).json(result);
       return;
     }
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 
-    const job = await prisma.job.create({
-      data: { source, sourceRef, dedupeHash, rawText, status: "NEW" },
-      select: { id: true },
-    });
-
-    // Score asynchronously so WhatsApp ingest returns immediately.
-    scoreJob(job.id, rawText).catch((err) => req.log.error({ err, jobId: job.id }, "job scoring failed"));
-
-    res.status(201).json({ status: "created", id: job.id });
+jobsRouter.post("/simulate", async (req, res, next) => {
+  try {
+    const body = (req.body ?? {}) as { rawText?: string; imageBase64?: string; imageMimeType?: string };
+    const job = await simulateJob(body);
+    res.status(201).json(job);
   } catch (err) {
     next(err);
   }
@@ -57,15 +34,26 @@ jobsRouter.post("/ingest", async (req, res, next) => {
 jobsRouter.get("/", async (req, res, next) => {
   try {
     const statusParam = typeof req.query.status === "string" ? req.query.status : undefined;
-    const status = statusParam && statusParam in JobStatus ? (statusParam as JobStatus) : undefined;
+    const status = statusParam && statusParam !== "ALL" && statusParam in JobStatus ? (statusParam as JobStatus) : undefined;
+    const page = typeof req.query.page === "string" ? Number.parseInt(req.query.page, 10) : 1;
+    const limit = typeof req.query.limit === "string" ? Number.parseInt(req.query.limit, 10) : 12;
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const hideNoise = req.query.hideNoise !== "false";
 
-    const jobs = await prisma.job.findMany({
-      where: status ? { status } : undefined,
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
+    res.json(await listJobs({ page, limit, status, search, hideNoise }));
+  } catch (err) {
+    next(err);
+  }
+});
 
-    res.json({ jobs });
+jobsRouter.get("/:id", async (req, res, next) => {
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid job id" });
+      return;
+    }
+    res.json(await getJobById(id));
   } catch (err) {
     next(err);
   }

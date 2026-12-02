@@ -1,0 +1,161 @@
+import { z } from "zod";
+import { prisma } from "../lib/prisma";
+import { normalizeSkills } from "./skill-extractor";
+
+export const updatePreferencesSchema = z.object({
+  extractedSkills: z.array(z.string().max(80)).max(50).optional(),
+  baseCity: z.string().min(1).max(80).optional(),
+  preferredCities: z.array(z.string().min(1).max(80)).max(30).optional(),
+  openToAnywhereInPakistan: z.boolean().optional(),
+  openToRemote: z.boolean().optional(),
+  minMatchScore: z.coerce.number().int().min(25).max(95).optional(),
+  skillMatchStrictness: z.enum(["FLEXIBLE", "BALANCED", "STRICT"]).optional(),
+  locationStrictness: z.enum(["STRICT", "PREFER"]).optional(),
+});
+
+export type UpdatePreferencesInput = z.infer<typeof updatePreferencesSchema>;
+
+export interface ProfilePreferencesDTO {
+  extractedSkills: string[];
+  yearsOfExperience: number | null;
+  primaryRole: string | null;
+  resumeSummary: string | null;
+  baseCity: string;
+  preferredCities: string[];
+  openToAnywhereInPakistan: boolean;
+  openToRemote: boolean;
+  minMatchScore: number;
+  skillMatchStrictness: "FLEXIBLE" | "BALANCED" | "STRICT";
+  locationStrictness: "STRICT" | "PREFER";
+}
+
+function safeParseStringArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getOrCreateUserProfile() {
+  const existing = await prisma.userProfile.findFirst({ orderBy: { id: "asc" } });
+  if (existing) return existing;
+  return prisma.userProfile.create({
+    data: {
+      extractedSkillsJson: "[]",
+      baseCity: "Lahore",
+      preferredCitiesJson: JSON.stringify(["Lahore"]),
+      openToAnywhereInPakistan: false,
+      openToRemote: true,
+    },
+  });
+}
+
+export async function getProfilePreferences(): Promise<ProfilePreferencesDTO> {
+  const profile = await getOrCreateUserProfile();
+  return {
+    extractedSkills: safeParseStringArray(profile.extractedSkillsJson),
+    yearsOfExperience: profile.yearsOfExperience,
+    primaryRole: profile.primaryRole,
+    resumeSummary: profile.resumeSummary,
+    baseCity: profile.baseCity,
+    preferredCities: safeParseStringArray(profile.preferredCitiesJson),
+    openToAnywhereInPakistan: profile.openToAnywhereInPakistan,
+    openToRemote: profile.openToRemote,
+    minMatchScore: profile.minMatchScore,
+    skillMatchStrictness: (profile.skillMatchStrictness as ProfilePreferencesDTO["skillMatchStrictness"]) || "BALANCED",
+    locationStrictness: (profile.locationStrictness as ProfilePreferencesDTO["locationStrictness"]) || "STRICT",
+  };
+}
+
+export async function updateProfilePreferences(
+  input: UpdatePreferencesInput,
+): Promise<{ preferences: ProfilePreferencesDTO; reevaluatedCount: number }> {
+  const existing = await getOrCreateUserProfile();
+
+  const updated = await prisma.userProfile.update({
+    where: { id: existing.id },
+    data: {
+      ...(input.extractedSkills !== undefined
+        ? { extractedSkillsJson: JSON.stringify(normalizeSkills(input.extractedSkills)) }
+        : {}),
+      ...(input.baseCity !== undefined ? { baseCity: input.baseCity.trim() } : {}),
+      ...(input.preferredCities !== undefined
+        ? {
+            preferredCitiesJson: JSON.stringify(
+              Array.from(new Set(input.preferredCities.map((c) => c.trim()).filter(Boolean))),
+            ),
+          }
+        : {}),
+      ...(input.openToAnywhereInPakistan !== undefined
+        ? { openToAnywhereInPakistan: input.openToAnywhereInPakistan }
+        : {}),
+      ...(input.openToRemote !== undefined ? { openToRemote: input.openToRemote } : {}),
+      ...(input.minMatchScore !== undefined ? { minMatchScore: input.minMatchScore } : {}),
+      ...(input.skillMatchStrictness !== undefined
+        ? { skillMatchStrictness: input.skillMatchStrictness }
+        : {}),
+      ...(input.locationStrictness !== undefined
+        ? { locationStrictness: input.locationStrictness }
+        : {}),
+    },
+  });
+
+  const preferences: ProfilePreferencesDTO = {
+    extractedSkills: safeParseStringArray(updated.extractedSkillsJson),
+    yearsOfExperience: updated.yearsOfExperience,
+    primaryRole: updated.primaryRole,
+    resumeSummary: updated.resumeSummary,
+    baseCity: updated.baseCity,
+    preferredCities: safeParseStringArray(updated.preferredCitiesJson),
+    openToAnywhereInPakistan: updated.openToAnywhereInPakistan,
+    openToRemote: updated.openToRemote,
+    minMatchScore: updated.minMatchScore,
+    skillMatchStrictness: (updated.skillMatchStrictness as ProfilePreferencesDTO["skillMatchStrictness"]) || "BALANCED",
+    locationStrictness: (updated.locationStrictness as ProfilePreferencesDTO["locationStrictness"]) || "STRICT",
+  };
+
+  // Zero-cost instant re-evaluation of non-applied, non-scam jobs using stored scores/location flags.
+  const candidates = await prisma.job.findMany({
+    where: {
+      isJobPosting: true,
+      isSuspectedScam: false,
+      status: { in: ["PENDING", "PENDING_LINK", "SKIPPED"] },
+    },
+    select: {
+      id: true,
+      status: true,
+      overallScore: true,
+      locationMatchPassed: true,
+      applyChannel: true,
+      applyEmail: true,
+      applyUrl: true,
+    },
+  });
+
+  let reevaluatedCount = 0;
+  for (const job of candidates) {
+    const locationOk = preferences.locationStrictness === "PREFER" ? true : job.locationMatchPassed;
+    const passes = locationOk && job.overallScore >= preferences.minMatchScore;
+
+    let nextStatus = job.status;
+    if (!passes) {
+      nextStatus = "SKIPPED";
+    } else if (job.applyChannel === "FORM_LINK" || job.applyChannel === "LINKEDIN" || (!job.applyEmail && job.applyUrl)) {
+      nextStatus = "PENDING_LINK";
+    } else if (job.applyEmail) {
+      nextStatus = "PENDING";
+    }
+
+    if (nextStatus !== job.status) {
+      await prisma.job.update({
+        where: { id: job.id },
+        data: { status: nextStatus, locationMatchPassed: locationOk },
+      });
+      reevaluatedCount++;
+    }
+  }
+
+  return { preferences, reevaluatedCount };
+}

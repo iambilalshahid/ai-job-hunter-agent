@@ -6,6 +6,8 @@ import { errorHandler, notFound } from "./middlewares/error-handler";
 import { healthRouter } from "./modules/health/health.routes";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
 import { applicationsRouter } from "./modules/applications/applications.routes";
+import { resumeRouter } from "./modules/resume/resume.routes";
+import { profileRouter } from "./modules/profile/profile.routes";
 
 export function createApp() {
   const app = express();
@@ -23,7 +25,7 @@ export function createApp() {
       customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info"),
     }),
   );
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "10mb" }));
 
   // Frontend (Vercel) calls this API from another origin.
   app.use((req, res, next) => {
@@ -40,6 +42,8 @@ export function createApp() {
   app.use("/api/health", healthRouter);
   app.use("/api/jobs", jobsRouter);
   app.use("/api/applications", applicationsRouter);
+  app.use("/api/resume", resumeRouter);
+  app.use("/api/profile", profileRouter);
 
   app.use(notFound);
   app.use(errorHandler);

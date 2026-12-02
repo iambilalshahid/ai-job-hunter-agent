@@ -1,1 +1,7 @@
 node_modules
+
+# Live WhatsApp credentials / session state / selected channels — never commit.
+.wwebjs_auth/
+.wwebjs_cache/
+auth_info/
+selected_jids.json

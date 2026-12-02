@@ -29,6 +29,20 @@
       "skillPath": "skills/api-security-best-practices/SKILL.md",
       "computedHash": "37a80c0cbf22d07762159adbe81ee7e6cf34f82ce7583e2169cf2093d47de19c"
     },
+    "apple-design": {
+      "source": "emilkowalski/skills",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "sourceType": "github",
+      "skillPath": "skills/apple-design/SKILL.md",
+      "computedHash": "163ba8b42c7d9d5ccb08674266d4727c9ec610b9d876c906b1f29ce5e0d933da"
+    },
+    "choreograph": {
+      "source": "emilkowalski/skills",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "sourceType": "github",
+      "skillPath": "skills/choreograph/SKILL.md",
+      "computedHash": "a33a7cf57eacff502f833778eed62244fb5a890bb25124dacde73bcf8716218c"
+    },
     "cloudflare-pages": {
       "source": "sickn33/agentic-awesome-skills",
       "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
@@ -71,6 +85,20 @@
       "skillPath": "skills/cloudflare-zero-trust/SKILL.md",
       "computedHash": "58eec8f6dbb5c9d3c1d2957ce0e69ae7990cc7e260c318d8ff9d984a7cdb2203"
     },
+    "emil-design-eng": {
+      "source": "emilkowalski/skills",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "sourceType": "github",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6"
+    },
+    "gestures": {
+      "source": "emilkowalski/skills",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "sourceType": "github",
+      "skillPath": "skills/gestures/SKILL.md",
+      "computedHash": "fcf2c3e744a191683ce0d47697e248ad0f7e4a36d35f640d6c1dc5c72dc7eb16"
+    },
     "gravitas": {
       "source": "udaysharmadev/Gravitas",
       "commit": "e0d22cd4f7639b1af3899bc3e70d314b2ae6339a",
@@ -78,26 +106,12 @@
       "skillPath": "skills/gravitas/SKILL.md",
       "computedHash": "5e25a663f10ba342216cbc68044f5b74aada957d5fb0755cc46978ccfa62a292"
     },
-    "senior-architect": {
-      "source": "sickn33/agentic-awesome-skills",
-      "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
+    "hallmark": {
+      "source": "Nutlope/hallmark",
+      "commit": "04977e15f3dfd6ee4b74c887dac3eb52665d6c92",
       "sourceType": "github",
-      "skillPath": "skills/senior-architect/SKILL.md",
-      "computedHash": "7bf4b9bb57aace49e1097daf7cc4d1497acbf999f8ccf628ecf87244100073f3"
-    },
-    "senior-frontend": {
-      "source": "sickn33/agentic-awesome-skills",
-      "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
-      "sourceType": "github",
-      "skillPath": "skills/senior-frontend/SKILL.md",
-      "computedHash": "617a48cbc735745af34f9ff6c74fea1f8eb6b91a5bd170a80b16af43c4573a38"
-    },
-    "senior-fullstack": {
-      "source": "sickn33/agentic-awesome-skills",
-      "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
-      "sourceType": "github",
-      "skillPath": "skills/senior-fullstack/SKILL.md",
-      "computedHash": "6e63b93ec91479fcb8970346fa96882b62d8287cd07e68d142b30dc1964e0201"
+      "skillPath": "skills/hallmark/SKILL.md",
+      "computedHash": "e5d4ee5cf0af2dcc81a23ef49b587fbfd71236ff9f9df9da12d3bf347e26e572"
     },
     "prisma-cli": {
       "source": "prisma/skills",
@@ -164,6 +178,34 @@
       "sourceType": "github",
       "skillPath": "prisma-upgrade-v7/SKILL.md",
       "computedHash": "9a65f02d4ae2f3d1e81efb6be888f33a083b1c06d866ff5f762cc30786e4c8ce"
+    },
+    "senior-architect": {
+      "source": "sickn33/agentic-awesome-skills",
+      "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
+      "sourceType": "github",
+      "skillPath": "skills/senior-architect/SKILL.md",
+      "computedHash": "7bf4b9bb57aace49e1097daf7cc4d1497acbf999f8ccf628ecf87244100073f3"
+    },
+    "senior-frontend": {
+      "source": "sickn33/agentic-awesome-skills",
+      "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
+      "sourceType": "github",
+      "skillPath": "skills/senior-frontend/SKILL.md",
+      "computedHash": "617a48cbc735745af34f9ff6c74fea1f8eb6b91a5bd170a80b16af43c4573a38"
+    },
+    "senior-fullstack": {
+      "source": "sickn33/agentic-awesome-skills",
+      "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
+      "sourceType": "github",
+      "skillPath": "skills/senior-fullstack/SKILL.md",
+      "computedHash": "6e63b93ec91479fcb8970346fa96882b62d8287cd07e68d142b30dc1964e0201"
+    },
+    "stageshow": {
+      "source": "benjitaylor/skills",
+      "commit": "299140fafd08df55a9c234e610c3f64af3f45531",
+      "sourceType": "github",
+      "skillPath": "stageshow/SKILL.md",
+      "computedHash": "faaf72b41c206b98da5788093eb07fcdceb80dee90b5dc6dd921048196279474"
     }
   }
 }

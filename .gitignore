@@ -1,3 +1,10 @@
 .claude/*
+!.claude/agents/
+!.claude/agents/*.md
 .continue/*
 .agents/*
+!.agents/agents/
+!.agents/agents/*.md
+# .agents/*
+# .claude/*
+# .opencode/*

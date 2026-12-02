@@ -19,6 +19,7 @@ enum JobStatus {
   NEW // saved, not yet scored
   SKIPPED // score < 60, not relevant, or no email
   PENDING // score 60-85: draft ready, waiting for approval on the dashboard
+  PENDING_LINK // external form or LinkedIn apply link
   APPLIED // email sent
   FAILED // sending failed (see Application.error)
 }
@@ -46,6 +47,9 @@ model Job {
   id            Int          @id @default(autoincrement())
   source        JobSource
   sourceRef     String? // WhatsApp group/channel id, or careers URL
+  sourcePlatform String      @default("WHATSAPP")
+  sourceSubType String?
+  sourceName    String?
   dedupeHash    String       @unique // same post seen in many groups is stored once
   rawText       String
   title         String?
@@ -58,6 +62,26 @@ model Job {
   matchScore    Int?
   matchReason   String?
   status        JobStatus    @default(NEW)
+  isJobPosting  Boolean      @default(true)
+  sourceType    String       @default("TEXT")
+  rawImageUrl   String?
+  locationCity  String?
+  workMode      String       @default("UNKNOWN")
+  requiredSkillsJson String  @default("[]")
+  matchedSkillsJson  String  @default("[]")
+  missingSkillsJson  String  @default("[]")
+  skillMatchScore    Int     @default(0)
+  locationMatchPassed Boolean @default(true)
+  locationMatchReason String?
+  overallScore       Int     @default(0)
+  scoreReasoning     String?
+  applyChannel       String  @default("UNKNOWN")
+  applyUrl           String?
+  scamRiskScore      Int     @default(0)
+  scamFlagsJson      String  @default("[]")
+  isSuspectedScam    Boolean @default(false)
+  tailoredEmailSubject String?
+  tailoredEmailBody    String?
   company       Company?     @relation(fields: [companyId], references: [id])
   companyId     Int?
   applications  Application[]
@@ -83,4 +107,34 @@ model Application {
 
   @@index([toEmail]) // "no reapply to same company within 30 days"
   @@index([sentAt]) // daily cap of 15
+}
+
+model UserProfile {
+  id                       Int      @id @default(autoincrement())
+  extractionStatus         String   @default("READY")
+  extractionStage          String?
+  extractedSkillsJson      String   @default("[]")
+  confirmedSkillsJson      String   @default("[]")
+  suggestedSkillsJson      String   @default("[]")
+  yearsOfExperience        Float?
+  primaryRole              String?
+  resumeSummary            String?
+  introSummary             String?
+  experiencesJson          String   @default("[]")
+  projectsJson             String   @default("[]")
+  certificatesJson         String   @default("[]")
+  milestonesJson           String   @default("[]")
+  baseCity                 String   @default("Lahore")
+  preferredCitiesJson      String   @default("[\"Lahore\"]")
+  openToAnywhereInPakistan Boolean  @default(false)
+  openToRemote             Boolean  @default(true)
+  minMatchScore            Int      @default(60)
+  skillMatchStrictness     String   @default("BALANCED")
+  locationStrictness       String   @default("STRICT")
+  cloudinaryUrl            String?
+  cloudinaryPublicId       String?
+  introVideoUrl            String?
+  introVideoPublicId       String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 }
