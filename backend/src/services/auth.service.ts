@@ -147,6 +147,12 @@ export async function getSessionUser(
   return { user: toAuthUser(session.user), sessionId: session.id };
 }
 
+/** True when /api/auth/register would accept a new account. */
+export async function isSignupOpen(): Promise<boolean> {
+  if (env.AUTH_ALLOW_SIGNUP) return true;
+  return (await prisma.user.count()) === 0;
+}
+
 export async function logoutSession(sessionId: string | undefined): Promise<void> {
   if (!sessionId) return;
   await prisma.session.delete({ where: { id: sessionId } }).catch(() => undefined);

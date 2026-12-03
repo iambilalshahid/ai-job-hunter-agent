@@ -1,0 +1,31 @@
+/** Minimal user shape returned by the auth endpoints (never the password hash). */
+export interface AuthUser {
+  id: number;
+  username: string;
+}
+
+/** GET /api/auth/config */
+export interface AuthConfig {
+  signupOpen: boolean;
+}
+
+/** POST /api/auth/login and POST /api/auth/register */
+export interface AuthSessionResponse {
+  user: AuthUser;
+  expiresAt: string;
+}
+
+export interface LoginInput {
+  username: string;
+  password: string;
+}
+
+export interface RegisterInput {
+  username: string;
+  password: string;
+}
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}

@@ -15,10 +15,19 @@ import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/jetbrains-mono/700.css";
 import {hydrateUiState, startUiPersistenceBridge} from "./idb/persistence";
+import {setUnauthorizedHandler} from "./lib/api";
 import {hydrateTheme} from "./lib/theme";
 import {queryClient, router} from "./router";
 import "react-loading-skeleton/dist/skeleton.css";
 import "./index.css";
+
+// Any expired session clears cached data and returns to the login screen.
+setUnauthorizedHandler(() => {
+  queryClient.clear();
+  const current = router.state.location.href;
+  if (current.startsWith("/login") || current.startsWith("/register")) return;
+  void router.navigate({to: "/login", search: {redirect: current}});
+});
 
 async function bootstrap() {
   await Promise.all([
@@ -41,6 +50,11 @@ async function bootstrap() {
       void navigator.serviceWorker.register("/sw.js");
     });
   }
+
+  // Back/forward cache can restore a signed-out screen; re-run loaders to guard it.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void router.invalidate();
+  });
 
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

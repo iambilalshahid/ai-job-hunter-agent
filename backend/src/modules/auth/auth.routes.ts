@@ -1,11 +1,20 @@
 import { Router } from "express";
 import { clearSessionCookie, sessionCookie } from "../../lib/cookies";
 import { requireAuth } from "../../middlewares/require-auth";
-import { changePassword, loginUser, logoutSession, registerUser } from "../../services/auth.service";
+import { changePassword, isSignupOpen, loginUser, logoutSession, registerUser } from "../../services/auth.service";
 import { parseOrThrow } from "../../validation";
 import { changePasswordSchema, loginSchema, registerSchema } from "../../validation";
 
 export const authRouter = Router();
+
+// Public: the login page uses this to show/hide the register link without guessing.
+authRouter.get("/config", async (_req, res, next) => {
+  try {
+    res.json({ signupOpen: await isSignupOpen() });
+  } catch (err) {
+    next(err);
+  }
+});
 
 authRouter.post("/register", async (req, res, next) => {
   try {
