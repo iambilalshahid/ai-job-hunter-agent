@@ -1,20 +1,34 @@
 import { EyeIcon, EyeOffIcon, LockIcon, SparklesIcon, UserIcon } from "@animateicons/react/lucide";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import { useState, type FormEvent } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { MailIcon } from "lucide-react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
 import { toast } from "@/lib/toast";
 import { z } from "zod";
 import FlexCarousel, { type FlexCarouselItem } from "@/components/react-bits/flex-carousel";
 import GradientWaves from "@/components/react-bits/gradient-waves";
+import LatticeLoader from "@/components/react-bits/lattice-loader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EXPO } from "@/components/ui/motion-primitives";
 import { useAuthConfigQuery, useLoginMutation, useRegisterMutation } from "@/hooks/use-auth";
 
-const authSchema = z.object({
+const loginSchema = z.object({
   username: z.string().trim().min(3, "Username must be at least 3 characters").max(50),
   password: z.string().min(6, "Password must be at least 6 characters").max(128),
 });
+
+const registerSchema = loginSchema.extend({
+  email: z.string().trim().email("Enter a valid email address"),
+});
+
+type AuthFormValues = {
+  username: string;
+  email?: string;
+  password: string;
+};
 
 function sanitizeRedirect(raw: unknown): string {
   if (typeof raw !== "string") return "/";
@@ -81,51 +95,56 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const registerMutation = useRegisterMutation();
   const isPending = loginMutation.isPending || registerMutation.isPending;
 
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
 
-  const strength = mode === "register" ? getPasswordStrength(password) : null;
+  const {
+    register: registerField,
+    handleSubmit,
+    watch,
+    formState: { errors },
+  } = useForm<AuthFormValues>({
+    resolver: zodResolver(mode === "login" ? loginSchema : registerSchema),
+    defaultValues: {
+      username: "",
+      email: "",
+      password: "",
+    },
+  });
+
+  const passwordValue = watch("password") ?? "";
+  const strength = mode === "register" ? getPasswordStrength(passwordValue) : null;
   const shouldReduceMotion = useReducedMotion();
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
+  const onSubmit = (data: AuthFormValues) => {
     if (isPending) return;
 
-    const parsed = authSchema.safeParse({ username, password });
-    if (!parsed.success) {
-      const errs: { username?: string; password?: string } = {};
-      for (const issue of parsed.error.issues) {
-        if (issue.path[0] === "username") errs.username = issue.message;
-        if (issue.path[0] === "password") errs.password = issue.message;
-      }
-      setFieldErrors(errs);
-      return;
-    }
-    setFieldErrors({});
-
     if (mode === "login") {
-      loginMutation.mutate(parsed.data, {
-        onSuccess: () => {
-          toast.success("Signed in");
-          void navigate({ to: redirectTarget, replace: true });
+      loginMutation.mutate(
+        { username: data.username, password: data.password },
+        {
+          onSuccess: () => {
+            toast.success("Signed in");
+            void navigate({ to: redirectTarget, replace: true });
+          },
+          onError: (err) => {
+            toast.error(err instanceof Error ? err.message : "Invalid credentials");
+          },
         },
-        onError: (err) => {
-          toast.error(err instanceof Error ? err.message : "Invalid credentials");
-        },
-      });
+      );
     } else {
-      registerMutation.mutate(parsed.data, {
-        onSuccess: () => {
-          toast.success("Account created — please sign in");
-          void navigate({ to: "/login" });
+      registerMutation.mutate(
+        { username: data.username, email: data.email, password: data.password },
+        {
+          onSuccess: () => {
+            toast.success("Account created — please sign in");
+            void navigate({ to: "/login" });
+          },
+          onError: (err) => {
+            toast.error(err instanceof Error ? err.message : "Registration failed");
+          },
         },
-        onError: (err) => {
-          toast.error(err instanceof Error ? err.message : "Registration failed");
-        },
-      });
+      );
     }
   };
 
@@ -236,7 +255,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <div className="space-y-1.5">
               <label htmlFor="auth-username" className="text-xs font-medium text-foreground">
                 Username
@@ -249,16 +268,39 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                   id="auth-username"
                   type="text"
                   autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
                   placeholder="bilal"
                   className="ps-9 text-sm"
+                  {...registerField("username")}
                 />
               </div>
-              {fieldErrors.username && (
-                <p className="text-[11px] text-destructive">{fieldErrors.username}</p>
+              {errors.username && (
+                <p className="text-[11px] text-destructive">{errors.username.message}</p>
               )}
             </div>
+
+            {mode === "register" && (
+              <div className="space-y-1.5">
+                <label htmlFor="auth-email" className="text-xs font-medium text-foreground">
+                  Email
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                    <MailIcon className="size-3.5" />
+                  </span>
+                  <Input
+                    id="auth-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="bilal@example.com"
+                    className="ps-9 text-sm"
+                    {...registerField("email")}
+                  />
+                </div>
+                {errors.email && (
+                  <p className="text-[11px] text-destructive">{errors.email.message}</p>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label htmlFor="auth-password" className="text-xs font-medium text-foreground">
@@ -272,11 +314,10 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
                   id="auth-password"
                   type={showPassword ? "text" : "password"}
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
                   onKeyUp={(e) => setCapsLock(e.getModifierState("CapsLock"))}
                   placeholder="••••••••"
                   className="ps-9 pe-9 text-sm"
+                  {...registerField("password")}
                 />
                 <button
                   type="button"
@@ -294,11 +335,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               {capsLock && (
                 <p className="text-[11px] text-warning">Caps Lock is on</p>
               )}
-              {fieldErrors.password && (
-                <p className="text-[11px] text-destructive">{fieldErrors.password}</p>
+              {errors.password && (
+                <p className="text-[11px] text-destructive">{errors.password.message}</p>
               )}
 
-              {strength && password.length > 0 && (
+              {strength && passwordValue.length > 0 && (
                 <div className="space-y-1 pt-1">
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                     <div
@@ -314,13 +355,20 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
             </div>
 
             <Button type="submit" className="w-full" disabled={isPending}>
-              {isPending
-                ? mode === "login"
-                  ? "Signing in..."
-                  : "Creating account..."
-                : mode === "login"
-                  ? "Sign in"
-                  : "Create account"}
+              {isPending ? (
+                <LatticeLoader
+                  status="working"
+                  label={mode === "login" ? "Signing in" : "Creating account"}
+                  cellSize={4}
+                  gap={2}
+                  fontSize={13}
+                  showTimer={false}
+                />
+              ) : mode === "login" ? (
+                "Sign in"
+              ) : (
+                "Create account"
+              )}
             </Button>
           </form>
 
