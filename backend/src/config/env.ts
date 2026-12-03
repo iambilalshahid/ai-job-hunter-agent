@@ -18,6 +18,11 @@ const envSchema = z.object({
   INGEST_API_KEY: z.string().optional(), // legacy single-user key; /api/jobs/ingest now takes personal keys
   // Secret used to derive each account's personal ingest key (HMAC). Changing it invalidates every key.
   INGEST_KEY_SECRET: z.string().min(32, "INGEST_KEY_SECRET must be at least 32 characters").optional(),
+  // Swagger UI at /api/docs. Defaults to on outside production.
+  API_DOCS_ENABLED: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
   GROQ_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().default("openai/gpt-oss-120b"),
   AGENT_API_KEY: z.string().optional(),

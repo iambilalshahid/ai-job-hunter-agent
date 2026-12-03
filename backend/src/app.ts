@@ -10,6 +10,7 @@ import { applicationsRouter } from "./modules/applications/applications.routes";
 import { resumeRouter } from "./modules/resume/resume.routes";
 import { profileRouter } from "./modules/profile/profile.routes";
 import { requireAuth } from "./middlewares/require-auth";
+import { docsRouter } from "./modules/docs/docs.routes";
 
 export function createApp() {
   const app = express();
@@ -46,6 +47,9 @@ export function createApp() {
 
   app.use("/api/health", healthRouter);
   app.use("/api/auth", authRouter);
+  if (env.API_DOCS_ENABLED ?? env.NODE_ENV !== "production") {
+    app.use("/api/docs", docsRouter); // Swagger UI for the frontend team
+  }
   // /api/jobs keeps POST /ingest public (worker uses x-api-key); the router
   // itself applies requireAuth to every other route.
   app.use("/api/jobs", jobsRouter);
