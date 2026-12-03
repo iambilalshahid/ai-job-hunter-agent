@@ -50,7 +50,7 @@ model Job {
   sourcePlatform String      @default("WHATSAPP")
   sourceSubType String?
   sourceName    String?
-  dedupeHash    String       @unique // same post seen in many groups is stored once
+  dedupeHash    String // same post seen in many groups is stored once per user
   rawText       String
   title         String?
   companyName   String?
@@ -85,9 +85,13 @@ model Job {
   company       Company?     @relation(fields: [companyId], references: [id])
   companyId     Int?
   applications  Application[]
+  user          User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        Int? // null only for rows created before multi-user data, see scripts/claim-legacy-data.ts
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
+  @@unique([userId, dedupeHash])
+  @@index([userId, status])
   @@index([status])
   @@index([createdAt])
   @@index([applyEmail])
@@ -103,13 +107,16 @@ model Application {
   status    ApplicationStatus @default(DRAFT)
   error     String?
   sentAt    DateTime?
+  user      User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int? // null only for legacy rows, see scripts/claim-legacy-data.ts
   createdAt DateTime          @default(now())
 
+  @@index([userId, sentAt])
   @@index([toEmail]) // "no reapply to same company within 30 days"
   @@index([sentAt]) // daily cap of 15
 }
 
-// Dashboard account. Single-owner by default: the first registered user wins.
+// Dashboard account. Open sign-up by default (AUTH_ALLOW_SIGNUP); each account sees only its own data.
 model User {
   id           Int       @id @default(autoincrement())
   username     String    @unique // stored lowercase, see auth.service normalizeUsername
@@ -118,6 +125,10 @@ model User {
   updatedAt    DateTime  @updatedAt
   lastLoginAt  DateTime?
   sessions     Session[]
+  // Everything below belongs to exactly one account (per-user data).
+  profile      UserProfile?
+  jobs         Job[]
+  applications Application[]
 }
 
 // Server-side session. `id` is the sha256 of the raw cookie token, so a DB leak
@@ -136,6 +147,8 @@ model Session {
 
 model UserProfile {
   id                       Int      @id @default(autoincrement())
+  user                     User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId                   Int?     @unique // one profile per account; null only for the legacy row
   extractionStatus         String   @default("READY")
   extractionStage          String?
   extractedSkillsJson      String   @default("[]")

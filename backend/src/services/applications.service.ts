@@ -38,35 +38,41 @@ async function sendViaResend(to: string, subject: string, text: string, attachme
   }
 }
 
-export async function listApplications(): Promise<ApplicationListResponse> {
+export async function listApplications(userId: number): Promise<ApplicationListResponse> {
   const applications = await prisma.application.findMany({
+    where: { userId },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
   return { applications: applications.map(toApplicationDTO) };
 }
 
-export async function sendApplication(jobId: number, input: SendApplicationInput): Promise<SendApplicationResponse> {
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
+export async function sendApplication(
+  userId: number,
+  jobId: number,
+  input: SendApplicationInput,
+): Promise<SendApplicationResponse> {
+  // Scoped lookup: another user's job id is simply "not found", never sendable.
+  const job = await prisma.job.findFirst({ where: { id: jobId, userId } });
   if (!job) throw new HttpError(404, "Job not found");
   if (!job.applyEmail) throw new HttpError(400, "Job has no applyEmail");
 
   // Resolve the CV before any guard or send: a missing/corrupt file must not create an attempt.
-  const attachment = await getActiveResumeAttachment();
+  const attachment = await getActiveResumeAttachment(userId);
 
   // 30-day no-reapply check
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const recentSameEmail = await prisma.application.findFirst({
-    where: { toEmail: job.applyEmail, status: "SENT", sentAt: { gte: thirtyDaysAgo } },
+    where: { userId, toEmail: job.applyEmail, status: "SENT", sentAt: { gte: thirtyDaysAgo } },
     select: { id: true },
   });
   if (recentSameEmail) throw new HttpError(409, "Already applied to this email within 30 days");
 
-  // Daily cap of 15
+  // Daily cap of 15 per account
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const sentToday = await prisma.application.count({
-    where: { status: "SENT", sentAt: { gte: startOfDay } },
+    where: { userId, status: "SENT", sentAt: { gte: startOfDay } },
   });
   if (sentToday >= 15) throw new HttpError(429, "Daily application cap (15) reached");
 
@@ -75,6 +81,7 @@ export async function sendApplication(jobId: number, input: SendApplicationInput
 
     const application = await prisma.application.create({
       data: {
+        userId,
         jobId: job.id,
         toEmail: job.applyEmail,
         subject: input.subject,
@@ -90,6 +97,7 @@ export async function sendApplication(jobId: number, input: SendApplicationInput
     const message = err instanceof Error ? err.message : "Email send failed";
     await prisma.application.create({
       data: {
+        userId,
         jobId: job.id,
         toEmail: job.applyEmail,
         subject: input.subject,

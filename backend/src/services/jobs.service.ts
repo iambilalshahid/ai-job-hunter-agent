@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { env } from "../config/env";
 import { createLogger } from "../lib/logger";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../middlewares/error-handler";
@@ -21,24 +20,21 @@ export function hashJobText(text: string): string {
   return createHash("sha256").update(normalized).digest("hex");
 }
 
-/** Optional ingest key check, kept here so the route stays transport-only. */
-export function assertIngestApiKey(providedKey: string | undefined): void {
-  if (env.INGEST_API_KEY && providedKey !== env.INGEST_API_KEY) {
-    throw new HttpError(401, "Invalid API key");
-  }
-}
-
-export async function ingestJob(input: IngestInput): Promise<IngestResponse> {
+export async function ingestJob(userId: number, input: IngestInput): Promise<IngestResponse> {
   const { source, sourceRef, sourcePlatform, sourceSubType, sourceName, rawText, imageBase64, imageMimeType } = input;
   const dedupeHash = hashJobText(rawText);
 
-  const existing = await prisma.job.findUnique({ where: { dedupeHash }, select: { id: true } });
+  // Dedupe per account: two users may both receive the same WhatsApp post.
+  const existing = await prisma.job.findUnique({
+    where: { userId_dedupeHash: { userId, dedupeHash } },
+    select: { id: true },
+  });
   if (existing) {
     return { status: "duplicate", id: existing.id };
   }
 
   // Score first: a post without an apply email must never reach the database.
-  const profile = await getProfilePreferences();
+  const profile = await getProfilePreferences(userId);
   let scored: ParsedJobResult | null;
   try {
     scored = await scoreJob(rawText, profile, imageBase64, imageMimeType);
@@ -61,7 +57,7 @@ export async function ingestJob(input: IngestInput): Promise<IngestResponse> {
   if (!scored) {
     // No AGENT_API_KEY: we cannot decide the no-email case, so keep the NEW draft flow.
     const job = await prisma.job.create({
-      data: { source, sourceRef, dedupeHash, rawText, status: "NEW", sourceType },
+      data: { userId, source, sourceRef, dedupeHash, rawText, status: "NEW", sourceType },
       select: { id: true },
     });
     return { status: "created", id: job.id };
@@ -85,6 +81,7 @@ export async function ingestJob(input: IngestInput): Promise<IngestResponse> {
 
   const job = await prisma.job.create({
     data: {
+      userId,
       source,
       sourceRef,
       sourcePlatform: sourcePlatform ?? (source === "WHATSAPP" ? "WHATSAPP" : source),
@@ -137,12 +134,12 @@ export interface ListJobsOptions {
   hideNoise?: boolean;
 }
 
-export async function listJobs(options: ListJobsOptions = {}) {
+export async function listJobs(userId: number, options: ListJobsOptions = {}) {
   const page = Math.max(1, options.page ?? 1);
   const limit = Math.min(50, Math.max(1, options.limit ?? 12));
   const hideNoise = options.hideNoise ?? true;
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { userId };
   if (options.status) where.status = options.status;
   if (hideNoise) {
     where.isJobPosting = true;
@@ -170,11 +167,11 @@ export async function listJobs(options: ListJobsOptions = {}) {
       take: limit,
     }),
     prisma.job.count({ where }),
-    prisma.job.count({ where: hideNoise ? { isJobPosting: true } : undefined }),
-    prisma.job.count({ where: { status: "PENDING", ...(hideNoise ? { isJobPosting: true } : {}) } }),
-    prisma.job.count({ where: { status: "APPLIED", ...(hideNoise ? { isJobPosting: true } : {}) } }),
-    prisma.job.count({ where: { status: "SKIPPED", ...(hideNoise ? { isJobPosting: true } : {}) } }),
-    getProfilePreferences(),
+    prisma.job.count({ where: { userId, ...(hideNoise ? { isJobPosting: true } : {}) } }),
+    prisma.job.count({ where: { userId, status: "PENDING", ...(hideNoise ? { isJobPosting: true } : {}) } }),
+    prisma.job.count({ where: { userId, status: "APPLIED", ...(hideNoise ? { isJobPosting: true } : {}) } }),
+    prisma.job.count({ where: { userId, status: "SKIPPED", ...(hideNoise ? { isJobPosting: true } : {}) } }),
+    getProfilePreferences(userId),
   ]);
 
   const items = rows.map(toJobDTO);
@@ -196,20 +193,21 @@ export async function listJobs(options: ListJobsOptions = {}) {
   };
 }
 
-export async function getJobById(id: number): Promise<JobDTO> {
-  const job = await prisma.job.findUnique({ where: { id } });
+export async function getJobById(userId: number, id: number): Promise<JobDTO> {
+  // Another account's job id is reported as not found, never revealed.
+  const job = await prisma.job.findFirst({ where: { id, userId } });
   if (!job) throw new HttpError(404, "Job not found");
   return toJobDTO(job);
 }
 
-export async function simulateJob(input: {
+export async function simulateJob(userId: number, input: {
   rawText?: string;
   imageBase64?: string;
   imageMimeType?: string;
 }): Promise<JobDTO> {
   const rawText = input.rawText?.trim() || "[Simulated Job Flyer]";
   const dedupeHash = hashJobText(`${rawText}-${Date.now()}`);
-  const profile = await getProfilePreferences();
+  const profile = await getProfilePreferences(userId);
   const scored = await scoreJob(rawText, profile, input.imageBase64, input.imageMimeType);
   const sourceType = input.imageBase64 && input.imageMimeType ? "IMAGE_FLYER" : "TEXT";
   let rawImageUrl: string | null = null;
@@ -224,7 +222,7 @@ export async function simulateJob(input: {
 
   if (!scored) {
     const job = await prisma.job.create({
-      data: { source: "WHATSAPP", sourceRef: "simulate", dedupeHash, rawText, status: "NEW", sourceType },
+      data: { userId, source: "WHATSAPP", sourceRef: "simulate", dedupeHash, rawText, status: "NEW", sourceType },
     });
     return toJobDTO(job);
   }
@@ -236,6 +234,7 @@ export async function simulateJob(input: {
 
   const job = await prisma.job.create({
     data: {
+      userId,
       source: "WHATSAPP",
       sourceRef: "simulate",
       sourcePlatform: "SIMULATE",

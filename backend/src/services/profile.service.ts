@@ -38,11 +38,13 @@ function safeParseStringArray(raw: string): string[] {
   }
 }
 
-export async function getOrCreateUserProfile() {
-  const existing = await prisma.userProfile.findFirst({ orderBy: { id: "asc" } });
+/** One profile per account, created on first use. */
+export async function getOrCreateUserProfile(userId: number) {
+  const existing = await prisma.userProfile.findUnique({ where: { userId } });
   if (existing) return existing;
   return prisma.userProfile.create({
     data: {
+      userId,
       extractedSkillsJson: "[]",
       baseCity: "Lahore",
       preferredCitiesJson: JSON.stringify(["Lahore"]),
@@ -52,8 +54,8 @@ export async function getOrCreateUserProfile() {
   });
 }
 
-export async function getProfilePreferences(): Promise<ProfilePreferencesDTO> {
-  const profile = await getOrCreateUserProfile();
+export async function getProfilePreferences(userId: number): Promise<ProfilePreferencesDTO> {
+  const profile = await getOrCreateUserProfile(userId);
   return {
     extractedSkills: safeParseStringArray(profile.extractedSkillsJson),
     yearsOfExperience: profile.yearsOfExperience,
@@ -70,9 +72,10 @@ export async function getProfilePreferences(): Promise<ProfilePreferencesDTO> {
 }
 
 export async function updateProfilePreferences(
+  userId: number,
   input: UpdatePreferencesInput,
 ): Promise<{ preferences: ProfilePreferencesDTO; reevaluatedCount: number }> {
-  const existing = await getOrCreateUserProfile();
+  const existing = await getOrCreateUserProfile(userId);
 
   const updated = await prisma.userProfile.update({
     where: { id: existing.id },
@@ -119,6 +122,7 @@ export async function updateProfilePreferences(
   // Zero-cost instant re-evaluation of non-applied, non-scam jobs using stored scores/location flags.
   const candidates = await prisma.job.findMany({
     where: {
+      userId,
       isJobPosting: true,
       isSuspectedScam: false,
       status: { in: ["PENDING", "PENDING_LINK", "SKIPPED"] },
