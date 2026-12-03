@@ -2,6 +2,7 @@ import qrcode from "qrcode-terminal";
 import { Client, LocalAuth } from "whatsapp-web.js";
 import { WORKER_PORT } from "../config/env";
 import { refreshChannels } from "./channels";
+import { getMessageId } from "./forward-dedupe";
 import { forwardJob } from "./forwarding";
 import { getDiscoveredChannels, getTargetJids, replaceDiscoveredChannels, setConnected, setCurrentQr } from "./state";
 
@@ -85,6 +86,7 @@ export function registerClientEvents(): void {
       imageMimeType,
       sourceSubType,
       sourceName,
+      messageId: getMessageId(msg),
     });
   });
 }

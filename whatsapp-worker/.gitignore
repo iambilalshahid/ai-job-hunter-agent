@@ -5,3 +5,5 @@ node_modules
 .wwebjs_cache/
 auth_info/
 selected_jids.json
+forwarded_messages.json
+forwarded_messages.json.tmp

@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import type { DiscoveredChannel, RefreshDebug } from "../types";
 import { saveJids } from "./jids";
 import { forwardJob } from "./forwarding";
+import { getMessageId } from "./forward-dedupe";
 import {
   getDiscoveredChannels,
   getTargetJids,
@@ -135,7 +136,7 @@ export async function addChannelByLink(client: any, raw: string): Promise<{ chan
         if (chat && typeof (chat as any).fetchMessages === "function") {
           const msgs = await (chat as any).fetchMessages({ limit: 10 });
           for (const m of msgs) {
-            if (m.body) await forwardJob(channelId, m.body);
+            if (m.body) await forwardJob(channelId, m.body, { messageId: getMessageId(m) });
           }
         }
       } catch {
@@ -159,7 +160,7 @@ export function saveChannels(client: any, jids: string[]): void {
           const chat = await client.getChatById(jid);
           const msgs = await chat.fetchMessages({ limit: 10 });
           for (const m of msgs) {
-            if (m.body) await forwardJob(jid, m.body);
+            if (m.body) await forwardJob(jid, m.body, { messageId: getMessageId(m) });
           }
         } catch {
           // ignore individual channel fetch errors

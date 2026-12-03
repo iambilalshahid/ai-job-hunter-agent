@@ -4,10 +4,12 @@ import { env } from "./config/env";
 import { createLogger } from "./lib/logger";
 import { errorHandler, notFound } from "./middlewares/error-handler";
 import { healthRouter } from "./modules/health/health.routes";
+import { authRouter } from "./modules/auth/auth.routes";
 import { jobsRouter } from "./modules/jobs/jobs.routes";
 import { applicationsRouter } from "./modules/applications/applications.routes";
 import { resumeRouter } from "./modules/resume/resume.routes";
 import { profileRouter } from "./modules/profile/profile.routes";
+import { requireAuth } from "./middlewares/require-auth";
 
 export function createApp() {
   const app = express();
@@ -27,11 +29,12 @@ export function createApp() {
   );
   app.use(express.json({ limit: "10mb" }));
 
-  // Frontend (Vercel) calls this API from another origin.
+  // Frontend (Vercel) calls this API from another origin with the session cookie.
   app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", env.CORS_ORIGIN);
-    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,x-api-key");
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
       return;
@@ -40,10 +43,13 @@ export function createApp() {
   });
 
   app.use("/api/health", healthRouter);
+  app.use("/api/auth", authRouter);
+  // /api/jobs keeps POST /ingest public (worker uses x-api-key); the router
+  // itself applies requireAuth to every other route.
   app.use("/api/jobs", jobsRouter);
-  app.use("/api/applications", applicationsRouter);
-  app.use("/api/resume", resumeRouter);
-  app.use("/api/profile", profileRouter);
+  app.use("/api/applications", requireAuth, applicationsRouter);
+  app.use("/api/resume", requireAuth, resumeRouter);
+  app.use("/api/profile", requireAuth, profileRouter);
 
   app.use(notFound);
   app.use(errorHandler);

@@ -109,6 +109,31 @@ model Application {
   @@index([sentAt]) // daily cap of 15
 }
 
+// Dashboard account. Single-owner by default: the first registered user wins.
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique // stored lowercase, see auth.service normalizeUsername
+  passwordHash String // Bun.password argon2id hash, never the raw password
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastLoginAt  DateTime?
+  sessions     Session[]
+}
+
+// Server-side session. `id` is the sha256 of the raw cookie token, so a DB leak
+// does not expose usable session tokens.
+model Session {
+  id        String   @id // sha256(session token)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model UserProfile {
   id                       Int      @id @default(autoincrement())
   extractionStatus         String   @default("READY")

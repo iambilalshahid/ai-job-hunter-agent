@@ -2,16 +2,23 @@ import { Router } from "express";
 import { assertIngestApiKey, getJobById, ingestJob, listJobs, simulateJob } from "../../services/jobs.service";
 import { JobStatus } from "../../types";
 import { ingestSchema, parseOrThrow } from "../../validation";
+import { requireAuth } from "../../middlewares/require-auth";
 
 export const jobsRouter = Router();
 
+// Public on purpose: the WhatsApp worker posts here with x-api-key.
 jobsRouter.post("/ingest", async (req, res, next) => {
   try {
     assertIngestApiKey(req.header("x-api-key"));
     const input = parseOrThrow(ingestSchema, req.body, "Invalid job payload");
 
     const result = await ingestJob(input);
-    if (result.status === "duplicate" || result.status === "skipped_no_email") {
+    // 200 = request handled and nothing new stored; 201 = a job row was created.
+    if (
+      result.status === "duplicate" ||
+      result.status === "skipped_no_email" ||
+      result.status === "skipped_noise"
+    ) {
       res.status(200).json(result);
       return;
     }
@@ -20,6 +27,9 @@ jobsRouter.post("/ingest", async (req, res, next) => {
     next(err);
   }
 });
+
+// Everything below is the dashboard API and needs a session.
+jobsRouter.use(requireAuth);
 
 jobsRouter.post("/simulate", async (req, res, next) => {
   try {
