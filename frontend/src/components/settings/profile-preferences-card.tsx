@@ -1,7 +1,7 @@
 import { MapPinIcon, SaveIcon, SlidersHorizontalIcon } from "@animateicons/react/lucide";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { GlideSelect } from "@/components/ui/glide-select";
 import { EXPO, Segmented } from "@/components/ui/motion-primitives";

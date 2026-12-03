@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { LockIcon, MoonIcon, SunIcon } from "@animateicons/react/lucide";
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ProfilePreferencesCard } from "@/components/settings/profile-preferences-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

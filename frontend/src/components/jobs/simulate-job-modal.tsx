@@ -3,7 +3,7 @@ import { motion } from "motion/react";
 import { ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { simulateJob } from "@/lib/api";
