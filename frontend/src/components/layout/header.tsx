@@ -4,14 +4,16 @@ import {
   BriefcaseIcon,
   FileTextIcon,
   LayersIcon,
+  LogOutIcon,
   MoonIcon,
   SendIcon,
   SettingsIcon,
   SunIcon,
 } from "@animateicons/react/lucide";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { Odometer } from "@/components/ui/motion-primitives";
+import { useLogoutMutation, useMeQuery } from "@/hooks/use-auth";
 import { useJobsQuery } from "@/hooks/use-jobs";
 import { useI18n } from "@/i18n";
 import { useTheme } from "@/lib/theme";
@@ -69,8 +71,11 @@ function NavTab({
 export function Header() {
   const { t } = useI18n();
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { data: pendingJobs = [] } = useJobsQuery("PENDING");
+  const { data: user } = useMeQuery();
+  const logoutMutation = useLogoutMutation();
 
   const brandHover = useIconHover();
   const settingsDockHover = useIconHover();
@@ -112,6 +117,23 @@ export function Header() {
               <span className="text-muted-foreground hidden sm:inline">Pending</span>
               <Odometer value={pendingJobs.length} />
             </div>
+
+            {user && (
+              <button
+                type="button"
+                aria-label="Sign out"
+                disabled={logoutMutation.isPending}
+                onClick={() =>
+                  logoutMutation.mutate(undefined, {
+                    onSuccess: () => void navigate({ to: "/login" }),
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                <span className="hidden sm:inline font-medium text-foreground">{user.username}</span>
+                <LogOutIcon size={14} color="currentColor" />
+              </button>
+            )}
 
             <button
               type="button"

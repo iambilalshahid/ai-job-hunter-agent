@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApplicationsRouteImport } from './routes/applications'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResumesRouteImport } from './routes/resumes'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as WhatsappRouteImport } from './routes/whatsapp'
@@ -24,6 +26,16 @@ const IndexRoute = IndexRouteImport.update({
 const ApplicationsRoute = ApplicationsRouteImport.update({
   id: '/applications',
   path: '/applications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResumesRoute = ResumesRouteImport.update({
@@ -50,6 +62,8 @@ const JobsJobIdRoute = JobsJobIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/applications': typeof ApplicationsRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/resumes': typeof ResumesRoute
   '/settings': typeof SettingsRoute
   '/whatsapp': typeof WhatsappRoute
@@ -58,6 +72,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/applications': typeof ApplicationsRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/resumes': typeof ResumesRoute
   '/settings': typeof SettingsRoute
   '/whatsapp': typeof WhatsappRoute
@@ -67,6 +83,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/applications': typeof ApplicationsRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/resumes': typeof ResumesRoute
   '/settings': typeof SettingsRoute
   '/whatsapp': typeof WhatsappRoute
@@ -77,6 +95,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/applications'
+    | '/login'
+    | '/register'
     | '/resumes'
     | '/settings'
     | '/whatsapp'
@@ -85,6 +105,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/applications'
+    | '/login'
+    | '/register'
     | '/resumes'
     | '/settings'
     | '/whatsapp'
@@ -93,6 +115,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/applications'
+    | '/login'
+    | '/register'
     | '/resumes'
     | '/settings'
     | '/whatsapp'
@@ -102,6 +126,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApplicationsRoute: typeof ApplicationsRoute
+  LoginRoute: typeof LoginRoute
+  RegisterRoute: typeof RegisterRoute
   ResumesRoute: typeof ResumesRoute
   SettingsRoute: typeof SettingsRoute
   WhatsappRoute: typeof WhatsappRoute
@@ -122,6 +148,20 @@ declare module '@tanstack/react-router' {
       path: '/applications'
       fullPath: '/applications'
       preLoaderRoute: typeof ApplicationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/resumes': {
@@ -158,6 +198,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApplicationsRoute: ApplicationsRoute,
+  LoginRoute: LoginRoute,
+  RegisterRoute: RegisterRoute,
   ResumesRoute: ResumesRoute,
   SettingsRoute: SettingsRoute,
   WhatsappRoute: WhatsappRoute,
