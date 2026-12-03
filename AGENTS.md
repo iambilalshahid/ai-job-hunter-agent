@@ -51,7 +51,7 @@ This section binds **every agent**: `frontend` implements it, `qa` enforces it a
 - **Settings owns controls:** Theme mode and language/direction switching live on `/settings` (`src/routes/settings.tsx` + `src/pages/settings-page.tsx`) with a header link. Theme persistence stays single-source in `frontend/src/lib/theme.ts` via `idb-keyval`; never introduce a second storage key from a pasted component. Locale stays in `idb` via `src/idb/persistence.ts`. Supported locales: `en`, `de`, `ar` (RTL), `fr`.
 - **Favicon is a mark, not a card:** No border, stroke, ring, or framed screenshot treatment in `frontend/public/favicon.svg`. Keep one clean silhouette; binary icons stay untouched unless regenerated from the SVG.
 - **Theme persistence exception:** Theme mode (`light`/`dark`) is persisted via `idb-keyval` in `frontend/src/lib/theme.ts` and toggled via `AnimatedThemeToggler` (`src/components/settings/animated-theme-toggler.tsx`). All other durable UI state remains in `idb` (`frontend/src/idb/AGENTS.md`).
-- **Loading buttons & toasts:** Use `<LatticeLoader />` (`src/components/react-bits/lattice-loader.tsx`) for loading button states and `toast` (`src/lib/toast.tsx`, backed by `SwipeToast`) for notifications across the entire frontend.
+- **Loading buttons, toasts & cards:** Use `<LatticeLoader />` (`src/components/react-bits/lattice-loader.tsx`) for loading button states, `toast` (`src/lib/toast.tsx`, backed by `SwipeToast`) for notifications, and `<GlassCard />` (`src/components/ui/glass-card.tsx`, themed with our semantic `var(--card)` tokens) for liquid-glass cards across the entire frontend.
 
 ## Sub-agent ownership
 

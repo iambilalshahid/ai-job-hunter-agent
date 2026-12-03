@@ -12,6 +12,7 @@ import {
 } from "@animateicons/react/lucide";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
+import RubberSegment from "@/components/react-bits/rubber-segment";
 import { Odometer } from "@/components/ui/motion-primitives";
 import { useLogoutMutation, useMeQuery } from "@/hooks/use-auth";
 import { useJobsQuery } from "@/hooks/use-jobs";
@@ -83,7 +84,7 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border bg-background/75 px-4 py-3 backdrop-blur-xl sm:px-6">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#120b2e]/55 px-4 py-2.5 backdrop-blur-2xl sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-3 shrink-0" {...brandHover.triggerProps}>
             <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
@@ -95,20 +96,29 @@ export function Header() {
             </div>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1 rounded-full border border-border bg-muted/40 p-1">
-            {TOP_NAV.map(({ to, labelKey, Icon }) => {
-              const isActive = to === "/" ? pathname === "/" : pathname.startsWith(to);
-              return (
-                <NavTab
-                  key={to}
-                  to={to}
-                  label={t.nav[labelKey]}
-                  Icon={Icon}
-                  isActive={isActive}
-                  layoutId="nav-active-pill"
-                />
-              );
-            })}
+          <nav className="hidden lg:flex items-center">
+            <RubberSegment
+              aria-label="Primary navigation"
+              value={
+                TOP_NAV.find((n) => (n.to === "/" ? pathname === "/" : pathname.startsWith(n.to)))
+                  ?.to ?? "/"
+              }
+              onChange={(to) => void navigate({ to })}
+              items={TOP_NAV.map(({ to, labelKey, Icon }) => ({
+                value: to,
+                label: t.nav[labelKey],
+                icon: <Icon size={15} color="currentColor" />,
+              }))}
+              trackColor="transparent"
+              thumbColor="var(--primary)"
+              textColor="var(--foreground)"
+              activeTextColor="var(--primary-foreground)"
+              size="sm"
+              radius={999}
+              inset={3}
+              equalSlots={false}
+              className="font-serif border border-white/15 bg-white/10 backdrop-blur-xl shadow-lg py-2 justify-items items-center text-center"
+            />
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">

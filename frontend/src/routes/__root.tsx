@@ -1,16 +1,17 @@
-import {useEffect} from "react";
-import {createRootRouteWithContext, Outlet, useNavigate, useRouterState} from "@tanstack/react-router";
+import { useEffect } from "react";
+import { createRootRouteWithContext, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import Lenis from "lenis";
-import {Direction} from "radix-ui";
-import {SkeletonTheme} from "react-loading-skeleton";
-import {SwipeToaster} from "@/lib/toast";
-import {NotFound} from "@/components/layout/not-found";
-import {Header} from "@/components/layout/header";
+import { Direction } from "radix-ui";
+import { SkeletonTheme } from "react-loading-skeleton";
+import { SwipeToaster } from "@/lib/toast";
+import { NotFound } from "@/components/layout/not-found";
+import { AppDock } from "@/components/layout/app-dock";
+// import { Header } from "@/components/layout/header";
 import GradientWaves from "@/components/react-bits/gradient-waves";
-import {TooltipProvider} from "@/components/ui/tooltip";
-import {useMeQuery} from "@/hooks/use-auth";
-import {useI18n} from "@/i18n";
-import type {RouterContext} from "@/types";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useMeQuery } from "@/hooks/use-auth";
+import { useI18n } from "@/i18n";
+import type { RouterContext } from "@/types";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
@@ -20,9 +21,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 const AUTH_GUARD_ENABLED = import.meta.env.VITE_AUTH_GUARD !== "false";
 
 function RootLayout() {
-  const {dir} = useI18n();
+  const { dir } = useI18n();
   const navigate = useNavigate();
-  const pathname = useRouterState({select: (s) => s.location.pathname});
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isAuthRoute = pathname === "/login" || pathname === "/register";
   const meQuery = useMeQuery();
 
@@ -30,9 +31,9 @@ function RootLayout() {
     if (!AUTH_GUARD_ENABLED) return;
     if (meQuery.isPending) return;
     if (!meQuery.data && !isAuthRoute) {
-      void navigate({to: "/login", search: {redirect: pathname}, replace: true});
+      void navigate({ to: "/login", search: { redirect: pathname }, replace: true });
     } else if (meQuery.data && isAuthRoute) {
-      void navigate({to: "/", replace: true});
+      void navigate({ to: "/", replace: true });
     }
   }, [meQuery.isPending, meQuery.data, isAuthRoute, pathname, navigate]);
 
@@ -98,10 +99,11 @@ function RootLayout() {
                 <div className="absolute inset-0 bg-background/40 backdrop-blur-2xl" />
               </div>
               <div className="relative z-10 flex min-h-screen flex-col">
-                <Header />
-                <main className="flex-1 mx-auto w-full max-w-7xl p-6 pb-20 lg:p-8 lg:ps-20 lg:pb-8">
+                {/* <Header /> */}
+                <main className="flex-1 mx-auto w-full max-w-7xl p-6 pb-28 lg:p-8 lg:pb-28">
                   <Outlet />
                 </main>
+                <AppDock />
               </div>
               <SwipeToaster />
             </div>
