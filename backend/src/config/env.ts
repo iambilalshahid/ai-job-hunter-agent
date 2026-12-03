@@ -30,10 +30,10 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional(),
   // Auth: server-side cookie sessions. 7 days by default.
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
-  // Only the first account can register unless this is true.
+  // Anyone can create an account (each sees only their own data). Set "false" to allow only the first account.
   AUTH_ALLOW_SIGNUP: z
     .enum(["true", "false"])
-    .default("false")
+    .default("true")
     .transform((value) => value === "true"),
   // Set true in production (HTTPS) so the cookie is SameSite=None; Secure.
   COOKIE_SECURE: z
