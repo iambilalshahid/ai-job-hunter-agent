@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { FitBadge } from "@/components/jobs/fit-badge";
 import { SimulateJobModal } from "@/components/jobs/simulate-job-modal";
 import { StatusBadge } from "@/components/jobs/status-badge";

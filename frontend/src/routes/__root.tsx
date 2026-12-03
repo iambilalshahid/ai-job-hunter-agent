@@ -3,14 +3,13 @@ import {createRootRouteWithContext, Outlet, useNavigate, useRouterState} from "@
 import Lenis from "lenis";
 import {Direction} from "radix-ui";
 import {SkeletonTheme} from "react-loading-skeleton";
-import {Toaster} from "sonner";
+import {SwipeToaster} from "@/lib/toast";
 import {NotFound} from "@/components/layout/not-found";
 import {Header} from "@/components/layout/header";
-import {AmbientBackground} from "@/components/ui/spaceship";
+import GradientWaves from "@/components/react-bits/gradient-waves";
 import {TooltipProvider} from "@/components/ui/tooltip";
 import {useMeQuery} from "@/hooks/use-auth";
 import {useI18n} from "@/i18n";
-import {useTheme} from "@/lib/theme";
 import type {RouterContext} from "@/types";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -18,20 +17,22 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   notFoundComponent: NotFound,
 });
 
+const AUTH_GUARD_ENABLED = import.meta.env.VITE_AUTH_GUARD !== "false";
+
 function RootLayout() {
   const {dir} = useI18n();
-  const {theme} = useTheme();
   const navigate = useNavigate();
   const pathname = useRouterState({select: (s) => s.location.pathname});
   const isAuthRoute = pathname === "/login" || pathname === "/register";
   const meQuery = useMeQuery();
 
   useEffect(() => {
+    if (!AUTH_GUARD_ENABLED) return;
     if (meQuery.isPending) return;
     if (!meQuery.data && !isAuthRoute) {
-      void navigate({to: "/login", search: {redirect: pathname}});
+      void navigate({to: "/login", search: {redirect: pathname}, replace: true});
     } else if (meQuery.data && isAuthRoute) {
-      void navigate({to: "/"});
+      void navigate({to: "/", replace: true});
     }
   }, [meQuery.isPending, meQuery.data, isAuthRoute, pathname, navigate]);
 
@@ -60,16 +61,49 @@ function RootLayout() {
           {isAuthRoute ? (
             <>
               <Outlet />
-              <Toaster theme={theme} position="bottom-right" richColors />
+              <SwipeToaster />
             </>
           ) : (
-            <div className="relative min-h-screen bg-background text-foreground flex flex-col font-sans antialiased selection:bg-primary/20 selection:text-primary">
-              <AmbientBackground />
-              <Header />
-              <main className="flex-1 mx-auto w-full max-w-7xl p-6 pb-20 lg:p-8 lg:ps-20 lg:pb-8">
-                <Outlet />
-              </main>
-              <Toaster theme={theme} position="bottom-right" richColors />
+            <div className="relative min-h-screen bg-[#120b2e] text-foreground flex flex-col font-sans antialiased selection:bg-primary/20 selection:text-primary">
+              <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
+                <GradientWaves
+                  horizonColor="#5227FF"
+                  waveColor="#FF9FFC"
+                  crestColor="#FFFFFF"
+                  speed={0.4}
+                  amplitude={2.5}
+                  relief={1}
+                  lightAngle={120}
+                  mouseInteraction
+                  swellOnClick
+                  lightMode={false}
+                  waveScale={0.6}
+                  waveRatio={0.9}
+                  swell={35}
+                  turbulence={20}
+                  tilt={64}
+                  zoom={1}
+                  height={5.5}
+                  fogDepth={15}
+                  sheen={0}
+                  brightness={1}
+                  opacity={0.75}
+                  grain={0.2}
+                  quality="medium"
+                  intro
+                  parallaxStrength={0.5}
+                  mouseStrength={0.6}
+                  paused={false}
+                />
+                <div className="absolute inset-0 bg-background/40 backdrop-blur-2xl" />
+              </div>
+              <div className="relative z-10 flex min-h-screen flex-col">
+                <Header />
+                <main className="flex-1 mx-auto w-full max-w-7xl p-6 pb-20 lg:p-8 lg:ps-20 lg:pb-8">
+                  <Outlet />
+                </main>
+              </div>
+              <SwipeToaster />
             </div>
           )}
         </TooltipProvider>
