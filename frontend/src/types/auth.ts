@@ -2,6 +2,8 @@
 export interface AuthUser {
   id: number;
   username: string;
+  /** null for accounts created before sign-up collected an email. */
+  email: string | null;
 }
 
 /** GET /api/auth/config */
@@ -22,7 +24,7 @@ export interface LoginInput {
 
 export interface RegisterInput {
   username: string;
-  email?: string;
+  email: string;
   password: string;
 }
 

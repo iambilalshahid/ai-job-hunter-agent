@@ -16,12 +16,23 @@ import { EXPO } from "@/components/ui/motion-primitives";
 import { useAuthConfigQuery, useLoginMutation, useRegisterMutation } from "@/hooks/use-auth";
 
 const loginSchema = z.object({
-  username: z.string().trim().min(3, "Username must be at least 3 characters").max(50),
-  password: z.string().min(6, "Password must be at least 6 characters").max(128),
+  username: z.string().trim().min(1, "Enter your username").max(64),
+  password: z.string().min(1, "Enter your password").max(128),
 });
 
-const registerSchema = loginSchema.extend({
-  email: z.string().trim().email("Enter a valid email address"),
+// Same rules as backend/src/validation/auth.ts registerSchema (QA-038), so the form catches them first.
+const registerSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, "Username must be at least 3 characters")
+    .max(32, "Username must be at most 32 characters")
+    .regex(/^[a-zA-Z0-9._-]+$/, "Use only letters, numbers, dot, underscore or dash"),
+  email: z.string().trim().max(254).email("Enter a valid email address"),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password must be at most 128 characters"),
 });
 
 type AuthFormValues = {
@@ -134,7 +145,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
       );
     } else {
       registerMutation.mutate(
-        { username: data.username, email: data.email, password: data.password },
+        { username: data.username, email: data.email ?? "", password: data.password },
         {
           onSuccess: () => {
             toast.success("Account created — please sign in");
