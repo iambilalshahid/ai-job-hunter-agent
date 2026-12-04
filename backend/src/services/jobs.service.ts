@@ -139,16 +139,20 @@ export async function listJobs(userId: number, options: ListJobsOptions = {}) {
   const limit = Math.min(50, Math.max(1, options.limit ?? 12));
   const hideNoise = options.hideNoise ?? true;
 
-  const where: Record<string, unknown> = { userId };
-  if (options.status) where.status = options.status;
+  // QA-061: one base filter (account + noise) shared by the list and every stat count,
+  // so stats describe exactly the rows the user can see.
+  const base: Record<string, unknown> = { userId };
   if (hideNoise) {
-    where.isJobPosting = true;
-    where.NOT = [
+    base.isJobPosting = true;
+    base.NOT = [
       { title: null, matchScore: 0 },
       { title: "Untitled Role", matchScore: 0 },
       { title: null, matchScore: null },
     ];
   }
+
+  const where: Record<string, unknown> = { ...base };
+  if (options.status) where.status = options.status;
   if (options.search?.trim()) {
     const q = options.search.trim();
     where.OR = [
@@ -167,10 +171,10 @@ export async function listJobs(userId: number, options: ListJobsOptions = {}) {
       take: limit,
     }),
     prisma.job.count({ where }),
-    prisma.job.count({ where: { userId, ...(hideNoise ? { isJobPosting: true } : {}) } }),
-    prisma.job.count({ where: { userId, status: "PENDING", ...(hideNoise ? { isJobPosting: true } : {}) } }),
-    prisma.job.count({ where: { userId, status: "APPLIED", ...(hideNoise ? { isJobPosting: true } : {}) } }),
-    prisma.job.count({ where: { userId, status: "SKIPPED", ...(hideNoise ? { isJobPosting: true } : {}) } }),
+    prisma.job.count({ where: base }),
+    prisma.job.count({ where: { ...base, status: "PENDING" } }),
+    prisma.job.count({ where: { ...base, status: "APPLIED" } }),
+    prisma.job.count({ where: { ...base, status: "SKIPPED" } }),
     getProfilePreferences(userId),
   ]);
 
