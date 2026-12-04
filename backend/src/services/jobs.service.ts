@@ -208,7 +208,18 @@ export async function simulateJob(userId: number, input: {
   const rawText = input.rawText?.trim() || "[Simulated Job Flyer]";
   const dedupeHash = hashJobText(`${rawText}-${Date.now()}`);
   const profile = await getProfilePreferences(userId);
-  const scored = await scoreJob(rawText, profile, input.imageBase64, input.imageMimeType);
+  let scored: ParsedJobResult | null;
+  try {
+    scored = await scoreJob(rawText, profile, input.imageBase64, input.imageMimeType);
+  } catch (err) {
+    log.error({ err }, "simulate scoring failed");
+    throw new HttpError(502, "AI scoring failed, so the job was not saved. Try again in a minute.");
+  }
+  // QA-042: without a score the row would be an untitled 0% card that the default
+  // noise filter hides, while the UI reported success. Say so and store nothing.
+  if (!scored) {
+    throw new HttpError(503, "AI scoring is not configured (AGENT_API_KEY missing), so the job was not saved.");
+  }
   const sourceType = input.imageBase64 && input.imageMimeType ? "IMAGE_FLYER" : "TEXT";
   let rawImageUrl: string | null = null;
   if (input.imageBase64 && input.imageMimeType) {
@@ -218,13 +229,6 @@ export async function simulateJob(userId: number, input: {
     } catch (err) {
       log.warn({ err }, "Cloudinary simulate flyer upload failed");
     }
-  }
-
-  if (!scored) {
-    const job = await prisma.job.create({
-      data: { userId, source: "WHATSAPP", sourceRef: "simulate", dedupeHash, rawText, status: "NEW", sourceType },
-    });
-    return toJobDTO(job);
   }
 
   const status: JobStatus =
