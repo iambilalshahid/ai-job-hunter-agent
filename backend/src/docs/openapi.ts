@@ -262,14 +262,14 @@ export function buildOpenApiSpec() {
           tags: ["Auth"],
           summary: "Create an account (does NOT sign in — call login next)",
           description:
-            "Username: 3-32 chars `A-Z a-z 0-9 . _ -`, case-insensitive (stored lowercase). Password: 8-128 chars. Open sign-up by default; with AUTH_ALLOW_SIGNUP=false only the first account can register.",
+            "Username: 3-32 chars `A-Z a-z 0-9 . _ -`, case-insensitive (stored lowercase). Email: required, valid address, max 254 chars, stored lowercase, one account per email. Password: 8-128 chars. Open sign-up by default; with AUTH_ALLOW_SIGNUP=false only the first account can register.",
           security: [],
           requestBody: { required: true, content: json(body(registerSchema)) },
           responses: {
             201: ok("Account created", ref("AuthUserResponse")),
             400: err("Invalid registration payload"),
             403: err("Registration closed (AUTH_ALLOW_SIGNUP=false and an account exists)"),
-            409: err("Username already taken"),
+            409: err("Username already taken, or Email already registered"),
           },
         },
       },
@@ -277,7 +277,7 @@ export function buildOpenApiSpec() {
         post: {
           tags: ["Auth"],
           summary: "Sign in",
-          description: "Sets the `sid` cookie. The error never says whether the username or the password was wrong.",
+          description: "Sign in with the username (not the email). Sets the `sid` cookie; the response `user` includes the account email (null for accounts created before email was collected). The error never says whether the username or the password was wrong.",
           security: [],
           requestBody: { required: true, content: json(body(loginSchema)) },
           responses: {
