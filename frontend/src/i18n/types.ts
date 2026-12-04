@@ -22,6 +22,7 @@ export interface TranslationDict {
     whatsapp: string;
     resumes: string;
     settings: string;
+    signOut: string;
   };
   common: {
     loading: string;

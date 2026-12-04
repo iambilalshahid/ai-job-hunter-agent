@@ -7,3 +7,6 @@ auth_info/
 selected_jids.json
 forwarded_messages.json
 forwarded_messages.json.tmp
+# Local env (secrets)
+.env
+.env.local
