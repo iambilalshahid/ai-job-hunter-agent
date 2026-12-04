@@ -144,7 +144,7 @@ export function ChannelSelectionPanel() {
           value={channelInput}
           onChange={(event) => setChannelInput(event.target.value)}
           placeholder="Paste WhatsApp channel link (https://whatsapp.com/channel/...) or ID"
-          className="flex-1 rounded-lg border border-border bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-ring transition"
+          className="flex-1 rounded-lg border border-white/15 bg-card/45 px-3.5 py-2 text-xs text-foreground backdrop-blur-xl outline-none focus:border-ring transition-colors"
         />
         <button
           type="submit"
@@ -176,7 +176,7 @@ export function ChannelSelectionPanel() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search discovered channels or groups by name..."
-            className="w-full rounded-lg border border-border bg-background ps-8 pe-3 py-1.5 text-xs text-foreground outline-none focus:border-ring transition"
+            className="w-full rounded-lg border border-white/15 bg-card/45 ps-8 pe-3 py-1.5 text-xs text-foreground backdrop-blur-xl outline-none focus:border-ring transition-colors"
           />
         </div>
       </div>
