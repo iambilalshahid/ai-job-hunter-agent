@@ -22,12 +22,16 @@ export interface GenerateStructuredOptions<T> {
   schema: z.ZodType<T>;
   inlineData?: { data: string; mimeType: string };
   temperature?: number;
+  /** Abort the call after this many ms (default 3 minutes). */
+  timeoutMs?: number;
 }
 
 /**
  * Calls Gemini with structured JSON output and validates the response with Zod.
  * Returns null when AGENT_API_KEY is not configured.
  */
+const GEMINI_TIMEOUT_MS = 180_000;
+
 export async function generateStructuredJson<T>(
   options: GenerateStructuredOptions<T>,
 ): Promise<T | null> {
@@ -51,6 +55,8 @@ export async function generateStructuredJson<T>(
       systemInstruction: options.systemInstruction,
       temperature: options.temperature ?? 0.1,
       responseMimeType: "application/json",
+      // Without a cap a dropped connection leaves the caller (and any PROCESSING row) waiting forever.
+      abortSignal: AbortSignal.timeout(options.timeoutMs ?? GEMINI_TIMEOUT_MS),
     },
   });
 

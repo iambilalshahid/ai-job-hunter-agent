@@ -57,6 +57,29 @@ export async function uploadResumePdf(
   return { url: result.secure_url, publicId: result.public_id };
 }
 
+/**
+ * Downloads a stored resume PDF through the signed Admin download URL.
+ * The public delivery URL returns 401 ("deny or ACL failure") on accounts where
+ * "Allow delivery of PDF and ZIP files" is off, which is Cloudinary's default (QA-025).
+ * Returns null when Cloudinary is not configured or the asset cannot be fetched.
+ */
+export async function downloadResumePdf(publicId: string): Promise<Buffer | null> {
+  if (!isCloudinaryConfigured()) return null;
+  // PDFs uploaded with resource_type "auto" are stored as image assets.
+  const url = cloudinary.utils.private_download_url(publicId, "pdf", { resource_type: "image", type: "upload" });
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) {
+      log.warn({ status: res.status, publicId }, "signed resume download failed");
+      return null;
+    }
+    return Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    log.warn({ err, publicId }, "signed resume download failed");
+    return null;
+  }
+}
+
 export async function uploadIntroVideo(
   buffer: Buffer,
   filename: string,

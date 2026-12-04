@@ -17,8 +17,12 @@ import { parseOrThrow, resumeUploadSchema, updateResumeSkillsSchema } from "../.
 
 export const resumeRouter = Router();
 
-resumeRouter.get("/", (req, res) => {
-  res.json(listResumes(authUser(req).id));
+resumeRouter.get("/", async (req, res, next) => {
+  try {
+    res.json(await listResumes(authUser(req).id));
+  } catch (err) {
+    next(err);
+  }
 });
 
 async function handleResumeUpload(req: Parameters<Parameters<typeof resumeRouter.post>[1]>[0], res: Parameters<Parameters<typeof resumeRouter.post>[1]>[1], next: Parameters<Parameters<typeof resumeRouter.post>[1]>[2]) {
@@ -33,16 +37,13 @@ async function handleResumeUpload(req: Parameters<Parameters<typeof resumeRouter
 resumeRouter.post("/", handleResumeUpload);
 resumeRouter.put("/", handleResumeUpload);
 
-resumeRouter.get("/:id/file", (req, res, next) => {
+resumeRouter.get("/:id/file", async (req, res, next) => {
   try {
-    const { filename, redirectUrl, absolutePath } = getResumeFile(authUser(req).id, req.params.id);
-    if (redirectUrl) {
-      res.redirect(302, redirectUrl);
-      return;
-    }
+    const { filename, content } = await getResumeFile(authUser(req).id, req.params.id);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(filename)}"`);
-    if (absolutePath) res.sendFile(absolutePath);
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.send(content);
   } catch (err) {
     next(err);
   }

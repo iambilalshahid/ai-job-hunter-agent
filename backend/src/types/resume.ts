@@ -13,6 +13,19 @@ export type ResumeRecord = {
 };
 
 export type ResumeListResponse = { resumes: ResumeRecord[] };
+
+/** A resume as sent to the frontend: the active one carries the account's Gemini analysis (QA-045). */
+export type ResumeView = ResumeRecord & {
+  extractionStatus?: "pending" | "processing" | "completed" | "failed";
+  extractionStep?: string;
+  introSummary?: string | null;
+  primaryRole?: string | null;
+  yearsOfExperience?: number | null;
+  experiences?: unknown[];
+  projects?: unknown[];
+  certificates?: unknown[];
+  suggestedSkills?: string[];
+};
 export type ResumeUploadResponse = { resume: ResumeRecord; resumes: ResumeRecord[] };
 export type ResumeSkillsResponse = { resume: ResumeRecord; resumes: ResumeRecord[] };
 export type ResumeDeleteResponse = { ok: true; resumes: ResumeRecord[] };

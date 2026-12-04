@@ -380,7 +380,7 @@ export function buildOpenApiSpec() {
       "/api/resume/{id}/file": {
         get: {
           tags: ["Resumes"],
-          summary: "Open the PDF (inline) or redirect to its Cloudinary URL",
+          summary: "Open the PDF inline (served by the backend, also for Cloudinary-stored files — QA-025)",
           parameters: [idParam("id", "Resume id")],
           responses: {
             200: { description: "PDF", content: { "application/pdf": { schema: { type: "string", format: "binary" } } } },
@@ -558,7 +558,12 @@ export function buildOpenApiSpec() {
               },
             }),
           },
-          responses: { 201: ok("Created job", ref("Job")), ...commonAuthErrors },
+          responses: {
+            201: ok("Created and scored job", ref("Job")),
+            502: err("Gemini call failed — nothing was saved"),
+            503: err("AI scoring is not configured (no AGENT_API_KEY) — nothing was saved"),
+            ...commonAuthErrors,
+          },
         },
       },
       "/api/jobs/ingest": {

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { createLogger } from "../lib/logger";
 import { HttpError } from "../middlewares/error-handler";
 import type {
@@ -8,13 +7,14 @@ import type {
   ResumeDeleteResponse,
   ResumeListResponse,
   ResumeRecord,
+  ResumeView,
   ResumeSkillsResponse,
   ResumeUploadResponse,
 } from "../types";
 import { extractSkillsFromPdf, normalizeSkills } from "./skill-extractor";
 import { getStageProgress, runResumeIntelligenceAgent } from "./ai/resumeAgent";
 import { getOrCreateUserProfile, updateProfilePreferences } from "./profile.service";
-import { deleteAsset, uploadIntroVideo, uploadResumePdf } from "./storage/cloudinary";
+import { deleteAsset, downloadResumePdf, uploadIntroVideo, uploadResumePdf } from "./storage/cloudinary";
 import { prisma } from "../lib/prisma";
 
 const log = createLogger("resume");
@@ -46,8 +46,78 @@ function writeIndex(userId: number, items: ResumeRecord[]) {
   renameSync(tempPath, path);
 }
 
-export function listResumes(userId: number): ResumeListResponse {
-  return { resumes: readIndex(userId) };
+// Prisma ExtractionStatus → the lowercase status the frontend's ResumeMeta expects.
+const EXTRACTION_STATUS = {
+  PENDING: "pending",
+  PROCESSING: "processing",
+  READY: "completed",
+  FAILED: "failed",
+} as const;
+
+// A run killed by a restart never writes FAILED; after this long PROCESSING is reported as failed
+// so the user can start it again (Gemini calls are capped at 3 minutes).
+const STALE_PROCESSING_MS = 10 * 60 * 1000;
+
+function publicExtractionStatus(profile: { extractionStatus: string; updatedAt: Date }) {
+  if (profile.extractionStatus === "PROCESSING" && Date.now() - profile.updatedAt.getTime() > STALE_PROCESSING_MS) {
+    return "failed" as const;
+  }
+  return EXTRACTION_STATUS[profile.extractionStatus as keyof typeof EXTRACTION_STATUS] ?? "pending";
+}
+
+function parseJsonArray(value: string | null | undefined): unknown[] {
+  try {
+    const parsed = value ? JSON.parse(value) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * QA-045: the Gemini analysis is stored on the account's UserProfile, but the Resumes page
+ * reads it from the active resume item. Attach it there (additive; index.json is unchanged).
+ */
+async function withAnalysis(userId: number, items: ResumeRecord[]): Promise<ResumeView[]> {
+  if (!items.some((r) => r.isActive)) return items;
+  const profile = await getOrCreateUserProfile(userId);
+  const analysis = {
+    extractionStatus: publicExtractionStatus(profile),
+    extractionStep: profile.extractionStage ?? undefined,
+    introSummary: profile.introSummary,
+    primaryRole: profile.primaryRole,
+    yearsOfExperience: profile.yearsOfExperience,
+    experiences: parseJsonArray(profile.experiencesJson),
+    projects: parseJsonArray(profile.projectsJson),
+    certificates: parseJsonArray(profile.certificatesJson),
+    suggestedSkills: parseJsonArray(profile.suggestedSkillsJson) as string[],
+  };
+  return items.map((r) => (r.isActive ? { ...r, ...analysis } : r));
+}
+
+export async function listResumes(userId: number): Promise<{ resumes: ResumeView[] }> {
+  return { resumes: await withAnalysis(userId, readIndex(userId)) };
+}
+
+/**
+ * After an analysis finishes, give the analyzed resume the confirmed skills when it has none,
+ * since job scoring reads skills from the resume (getActiveResumeSkills). Never overwrites
+ * skills the user already has.
+ */
+async function syncAnalyzedSkills(userId: number, id: string): Promise<void> {
+  try {
+    const profile = await getOrCreateUserProfile(userId);
+    if (profile.extractionStatus !== "READY") return;
+    const confirmed = normalizeSkills(parseJsonArray(profile.confirmedSkillsJson) as string[]);
+    if (confirmed.length === 0) return;
+    const items = readIndex(userId);
+    const target = items.find((r) => r.id === id);
+    if (!target || target.skills.length > 0) return;
+    target.skills = confirmed;
+    writeIndex(userId, items);
+  } catch (err) {
+    log.warn({ err, userId, id }, "could not copy analyzed skills to the resume");
+  }
 }
 
 /** Scoring input: only the active resume's stored skills, never a hardcoded profile. */
@@ -114,7 +184,7 @@ export async function uploadResume(userId: number, filename: string, contentBase
   });
 
   // Kick off async ADK ResumeIntelligenceAgent so POST /api/resume returns immediately.
-  void runResumeIntelligenceAgent(profile.id, contentBase64, fallbackSkills);
+  void runResumeIntelligenceAgent(profile.id, contentBase64, fallbackSkills).then(() => syncAnalyzedSkills(userId, id));
 
   return {
     id,
@@ -129,18 +199,7 @@ export async function reanalyzeResume(userId: number, id: string) {
   const item = readIndex(userId).find((r) => r.id === id);
   if (!item) throw new HttpError(404, "Resume not found");
 
-  let contentBase64: string;
-  if (item.cloudinaryUrl) {
-    const res = await fetch(item.cloudinaryUrl);
-    if (!res.ok) throw new HttpError(502, "Failed to fetch resume from Cloudinary");
-    contentBase64 = Buffer.from(await res.arrayBuffer()).toString("base64");
-  } else {
-    const filePath = `${userResumesDir(userId)}/${item.storedName}`;
-    if (!existsSync(filePath)) {
-      throw new HttpError(404, "Resume file not found on disk");
-    }
-    contentBase64 = readFileSync(filePath).toString("base64");
-  }
+  const contentBase64 = (await loadResumePdf(userId, item)).toString("base64");
 
   const profile = await getOrCreateUserProfile(userId);
   await prisma.userProfile.update({
@@ -148,7 +207,7 @@ export async function reanalyzeResume(userId: number, id: string) {
     data: { extractionStatus: "PROCESSING", extractionStage: "PARSING_PDF" },
   });
 
-  void runResumeIntelligenceAgent(profile.id, contentBase64, item.skills);
+  void runResumeIntelligenceAgent(profile.id, contentBase64, item.skills).then(() => syncAnalyzedSkills(userId, id));
 
   return {
     id,
@@ -158,13 +217,16 @@ export async function reanalyzeResume(userId: number, id: string) {
 }
 
 export async function getResumeStatus(userId: number, id: string) {
-  const resume = readIndex(userId).find((r) => r.id === id) ?? null;
+  const resume = (await withAnalysis(userId, readIndex(userId))).find((r) => r.id === id) ?? null;
   const profile = await getOrCreateUserProfile(userId);
   return {
     id,
     extractionStatus: profile.extractionStatus,
     extractionStage: profile.extractionStage,
     progress: getStageProgress(profile.extractionStage, profile.extractionStatus),
+    // Fields the frontend's ResumeStatusResponse reads (QA-045).
+    status: publicExtractionStatus(profile),
+    step: profile.extractionStage ?? undefined,
     resume,
   };
 }
@@ -249,15 +311,32 @@ export async function getActiveResumeAttachment(userId: number): Promise<ResumeA
 }
 
 /** Resolved Cloudinary redirect URL or local path plus original filename. */
-export function getResumeFile(userId: number, id: string): { filename: string; redirectUrl?: string; absolutePath?: string } {
+/**
+ * The PDF bytes for a resume: local copy first, then Cloudinary's signed download,
+ * then the public URL (works only when the account allows PDF delivery).
+ */
+async function loadResumePdf(userId: number, item: ResumeRecord): Promise<Buffer> {
+  const filePath = `${userResumesDir(userId)}/${item.storedName}`;
+  if (existsSync(filePath)) return readFileSync(filePath);
+
+  if (item.cloudinaryPublicId) {
+    const signed = await downloadResumePdf(item.cloudinaryPublicId);
+    if (signed) return signed;
+  }
+  if (item.cloudinaryUrl) {
+    const res = await fetch(item.cloudinaryUrl, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (res?.ok) return Buffer.from(await res.arrayBuffer());
+    log.warn({ status: res?.status, id: item.id }, "public Cloudinary resume URL not readable");
+    throw new HttpError(502, "Failed to fetch resume from Cloudinary");
+  }
+  throw new HttpError(404, "Resume file not found");
+}
+
+/** Streams the PDF from the backend, so the browser never hits Cloudinary's blocked PDF URL. */
+export async function getResumeFile(userId: number, id: string): Promise<{ filename: string; content: Buffer }> {
   const item = readIndex(userId).find((r) => r.id === id);
   if (!item) throw new HttpError(404, "Resume not found");
-  if (item.cloudinaryUrl) {
-    return { filename: item.filename, redirectUrl: item.cloudinaryUrl };
-  }
-  const filePath = `${userResumesDir(userId)}/${item.storedName}`;
-  if (!existsSync(filePath)) throw new HttpError(404, "File not found on disk");
-  return { filename: item.filename, absolutePath: resolve(filePath) };
+  return { filename: item.filename, content: await loadResumePdf(userId, item) };
 }
 
 export function activateResume(userId: number, id: string): ResumeListResponse {
