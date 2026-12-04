@@ -13,9 +13,26 @@ import {
   uploadResumeIntroVideo,
 } from "../../services/resume.service";
 import { authUser } from "../../middlewares/require-auth";
-import { parseOrThrow, resumeUploadSchema, updateResumeSkillsSchema } from "../../validation";
+import {
+  introVideoUploadSchema,
+  parseOrThrow,
+  resumeUploadSchema,
+  updateResumeProfileSchema,
+  updateResumeSkillsSchema,
+} from "../../validation";
 
 export const resumeRouter = Router();
+
+/**
+ * QA-062: `filename="My CV.pdf"` (ASCII fallback: non-ASCII, quotes, backslashes → "_") plus
+ * RFC 5987 `filename*=UTF-8''My%20CV.pdf` for the exact name. Was encodeURIComponent in the
+ * plain parameter, which browsers showed as "My%20CV.pdf".
+ */
+function contentDisposition(filename: string): string {
+  const fallback = filename.replace(/[^\x20-\x7e]|["\\]/g, "_") || "resume.pdf";
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `inline; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
 
 resumeRouter.get("/", async (req, res, next) => {
   try {
@@ -41,7 +58,7 @@ resumeRouter.get("/:id/file", async (req, res, next) => {
   try {
     const { filename, content } = await getResumeFile(authUser(req).id, req.params.id);
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(filename)}"`);
+    res.setHeader("Content-Disposition", contentDisposition(filename));
     res.setHeader("Cache-Control", "private, max-age=300");
     res.send(content);
   } catch (err) {
@@ -67,7 +84,8 @@ resumeRouter.get("/:id/status", async (req, res, next) => {
 
 resumeRouter.patch("/:id/profile", async (req, res, next) => {
   try {
-    res.json(await updateResumeProfile(authUser(req).id, req.params.id, req.body ?? {}));
+    const input = parseOrThrow(updateResumeProfileSchema, req.body ?? {}, "Invalid resume profile payload");
+    res.json(await updateResumeProfile(authUser(req).id, req.params.id, input));
   } catch (err) {
     next(err);
   }
@@ -82,9 +100,9 @@ resumeRouter.patch("/:id/skills", async (req, res, next) => {
   }
 });
 
-resumeRouter.patch("/:id/active", (req, res, next) => {
+resumeRouter.patch("/:id/active", async (req, res, next) => {
   try {
-    res.json(activateResume(authUser(req).id, req.params.id));
+    res.json(await activateResume(authUser(req).id, req.params.id));
   } catch (err) {
     next(err);
   }
@@ -100,11 +118,7 @@ resumeRouter.delete("/:id", async (req, res, next) => {
 
 resumeRouter.post("/:id/intro-video", async (req, res, next) => {
   try {
-    const body = (req.body ?? {}) as { filename?: string; contentBase64?: string };
-    if (!body.contentBase64) {
-      res.status(400).json({ error: "contentBase64 is required" });
-      return;
-    }
+    const body = parseOrThrow(introVideoUploadSchema, req.body ?? {}, "contentBase64 is required");
     const buffer = Buffer.from(body.contentBase64, "base64");
     res.status(201).json(await uploadResumeIntroVideo(authUser(req).id, req.params.id, body.filename ?? "intro.mp4", buffer));
   } catch (err) {

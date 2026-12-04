@@ -16,6 +16,7 @@ import { getStageProgress, runResumeIntelligenceAgent } from "./ai/resumeAgent";
 import { getOrCreateUserProfile, updateProfilePreferences } from "./profile.service";
 import { deleteAsset, downloadResumePdf, uploadIntroVideo, uploadResumePdf } from "./storage/cloudinary";
 import { prisma } from "../lib/prisma";
+import type { UpdateResumeProfileInput } from "../validation";
 
 const log = createLogger("resume");
 
@@ -125,6 +126,21 @@ export function getActiveResumeSkills(userId: number): string[] {
   return readIndex(userId).find((r) => r.isActive)?.skills ?? [];
 }
 
+/**
+ * QA-056: job scoring reads UserProfile.extractedSkillsJson, so whenever the active resume
+ * changes (upload, activate, delete-active) the profile gets the new active resume's skills
+ * ([] when no resume is left). Analysis fields stay per account and are only shown on the
+ * active resume (withAnalysis).
+ */
+async function syncActiveResumeSkills(userId: number, items: ResumeRecord[]): Promise<void> {
+  const skills = normalizeSkills(items.find((r) => r.isActive)?.skills ?? []);
+  const profile = await getOrCreateUserProfile(userId);
+  await prisma.userProfile.update({
+    where: { id: profile.id },
+    data: { extractedSkillsJson: JSON.stringify(skills) },
+  });
+}
+
 /** Skills are edited from /resumes; inactive resumes are editable but not scored. */
 export async function updateResumeSkills(userId: number, id: string, skills: string[]): Promise<ResumeSkillsResponse> {
   const items = readIndex(userId);
@@ -143,12 +159,35 @@ export async function updateResumeSkills(userId: number, id: string, skills: str
   return { resume: updated, resumes };
 }
 
-export async function uploadResume(userId: number, filename: string, contentBase64: string) {
+const MAX_RESUME_BYTES = 10 * 1024 * 1024;
+const MAX_INTRO_VIDEO_BYTES = 50 * 1024 * 1024;
+
+/** "../../evil.pdf" or "C:\\x\\cv.pdf" → "evil.pdf" / "cv.pdf": the client name minus any path or control chars. */
+function displayFilename(filename: string, fallback: string): string {
+  const base = filename.split(/[\\/]/).pop() ?? "";
+  const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return cleaned && cleaned !== "." && cleaned !== ".." ? cleaned.slice(0, 200) : fallback;
+}
+
+/** QA-055: only a real PDF of 1 byte..10 MB may become the active resume. Checked before any write. */
+function assertPdfUpload(pdf: Buffer): void {
+  if (pdf.length === 0 || pdf.length > MAX_RESUME_BYTES) {
+    throw new HttpError(400, "Resume file must be between 1 byte and 10 MB");
+  }
+  if (!pdf.subarray(0, 5).toString("latin1").startsWith("%PDF-")) {
+    throw new HttpError(400, "Only PDF files are accepted");
+  }
+}
+
+export async function uploadResume(userId: number, rawFilename: string, contentBase64: string) {
+  const pdf = Buffer.from(contentBase64, "base64");
+  assertPdfUpload(pdf);
+  const filename = displayFilename(rawFilename, "resume.pdf");
+
   mkdirSync(userResumesDir(userId), { recursive: true });
   const id = randomUUID().slice(0, 8);
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_");
   const storedName = `${id}-${safeName}`;
-  const pdf = Buffer.from(contentBase64, "base64");
 
   const cloud = await uploadResumePdf(pdf, filename);
   if (!cloud) {
@@ -180,6 +219,8 @@ export async function uploadResume(userId: number, filename: string, contentBase
       extractionStage: "PARSING_PDF",
       cloudinaryUrl: cloud?.url ?? null,
       cloudinaryPublicId: cloud?.publicId ?? null,
+      // QA-056: the new upload is the active resume; score with its skills until analysis finishes.
+      extractedSkillsJson: JSON.stringify(normalizeSkills(fallbackSkills)),
     },
   });
 
@@ -217,7 +258,9 @@ export async function reanalyzeResume(userId: number, id: string) {
 }
 
 export async function getResumeStatus(userId: number, id: string) {
-  const resume = (await withAnalysis(userId, readIndex(userId))).find((r) => r.id === id) ?? null;
+  const items = readIndex(userId);
+  if (!items.some((r) => r.id === id)) throw new HttpError(404, "Resume not found");
+  const resume = (await withAnalysis(userId, items)).find((r) => r.id === id) ?? null;
   const profile = await getOrCreateUserProfile(userId);
   return {
     id,
@@ -233,17 +276,11 @@ export async function getResumeStatus(userId: number, id: string) {
 
 export async function updateResumeProfile(
   userId: number,
-  _id: string,
-  patch: {
-    introSummary?: string | null;
-    experiences?: unknown[];
-    projects?: unknown[];
-    certificates?: unknown[];
-    milestones?: unknown[];
-    confirmedSkills?: string[];
-    suggestedSkills?: string[];
-  },
+  id: string,
+  patch: UpdateResumeProfileInput,
 ) {
+  // QA-056: the analysis is stored per account, but the id must still name one of the user's resumes.
+  if (!readIndex(userId).some((r) => r.id === id)) throw new HttpError(404, "Resume not found");
   const profile = await getOrCreateUserProfile(userId);
   const confirmed = patch.confirmedSkills ? normalizeSkills(patch.confirmedSkills) : undefined;
   const suggested = patch.suggestedSkills ? normalizeSkills(patch.suggestedSkills) : undefined;
@@ -339,13 +376,14 @@ export async function getResumeFile(userId: number, id: string): Promise<{ filen
   return { filename: item.filename, content: await loadResumePdf(userId, item) };
 }
 
-export function activateResume(userId: number, id: string): ResumeListResponse {
+export async function activateResume(userId: number, id: string): Promise<ResumeListResponse> {
   const items = readIndex(userId);
   if (!items.some((r) => r.id === id)) {
     throw new HttpError(404, "Resume not found");
   }
   const updated = items.map((r) => ({ ...r, isActive: r.id === id }));
   writeIndex(userId, updated);
+  await syncActiveResumeSkills(userId, updated);
   return { resumes: updated };
 }
 
@@ -375,13 +413,17 @@ export async function deleteResume(userId: number, id: string): Promise<ResumeDe
     updated[0].isActive = true;
   }
   writeIndex(userId, updated);
+  if (item.isActive) await syncActiveResumeSkills(userId, updated);
   return { ok: true, resumes: updated };
 }
 
-export async function uploadResumeIntroVideo(userId: number, id: string, filename: string, buffer: Buffer) {
+export async function uploadResumeIntroVideo(userId: number, id: string, rawFilename: string, buffer: Buffer) {
   const items = readIndex(userId);
   const item = items.find((r) => r.id === id);
   if (!item) throw new HttpError(404, "Resume not found");
+  if (buffer.length === 0) throw new HttpError(400, "Intro video is empty");
+  if (buffer.length > MAX_INTRO_VIDEO_BYTES) throw new HttpError(413, "Intro video exceeds 50MB limit");
+  const filename = displayFilename(rawFilename, "intro.mp4");
 
   const uploaded = await uploadIntroVideo(buffer, filename);
   if (!uploaded) {
