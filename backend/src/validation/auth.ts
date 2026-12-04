@@ -17,8 +17,17 @@ export const passwordSchema = z
   .min(8, "Password must be at least 8 characters")
   .max(128, "Password must be at most 128 characters");
 
+/** Stored lowercase so one inbox cannot hold two accounts by changing case (QA-039). */
+export const emailSchema = z
+  .string()
+  .trim()
+  .max(254, "Email must be at most 254 characters")
+  .email("Enter a valid email address")
+  .transform((value) => value.toLowerCase());
+
 export const registerSchema = z.object({
   username: usernameSchema,
+  email: emailSchema,
   password: passwordSchema,
 });
 

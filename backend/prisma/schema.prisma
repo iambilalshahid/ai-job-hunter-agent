@@ -120,6 +120,7 @@ model Application {
 model User {
   id           Int       @id @default(autoincrement())
   username     String    @unique // stored lowercase, see auth.service normalizeUsername
+  email        String?   @unique // stored lowercase; null only for accounts created before QA-039
   passwordHash String // Bun.password argon2id hash, never the raw password
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt

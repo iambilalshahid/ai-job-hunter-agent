@@ -96,8 +96,12 @@ export function buildOpenApiSpec() {
         },
         AuthUser: {
           type: "object",
-          required: ["id", "username"],
-          properties: { id: { type: "integer", example: 1 }, username: { type: "string", example: "ahmer" } },
+          required: ["id", "username", "email"],
+          properties: {
+            id: { type: "integer", example: 1 },
+            username: { type: "string", example: "ahmer" },
+            email: { type: "string", nullable: true, example: "ahmer@example.com", description: "null for accounts created before sign-up collected an email" },
+          },
         },
         AuthUserResponse: { type: "object", required: ["user"], properties: { user: ref("AuthUser") } },
         AuthSessionResponse: {

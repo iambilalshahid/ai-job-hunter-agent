@@ -34,8 +34,8 @@ function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
 }
 
-function toAuthUser(user: { id: number; username: string }): AuthUser {
-  return { id: user.id, username: user.username };
+function toAuthUser(user: { id: number; username: string; email: string | null }): AuthUser {
+  return { id: user.id, username: user.username, email: user.email };
 }
 
 function failureKey(username: string, ip: string | undefined): string {
@@ -77,17 +77,24 @@ export async function registerUser(input: RegisterInput, context: { ip?: string 
   const alreadyTaken = await prisma.user.findUnique({ where: { username }, select: { id: true } });
   if (alreadyTaken) throw new HttpError(409, "Username already taken");
 
+  // QA-039: one account per email (the schema already lowercased it).
+  const emailTaken = await prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
+  if (emailTaken) throw new HttpError(409, "Email already registered");
+
   const passwordHash = await Bun.password.hash(input.password, { algorithm: "argon2id" });
 
   try {
     const created = await prisma.user.create({
-      data: { username, passwordHash },
-      select: { id: true, username: true },
+      data: { username, email: input.email, passwordHash },
+      select: { id: true, username: true, email: true },
     });
     return toAuthUser(created);
   } catch (err) {
-    // Unique race: two registrations for the same name at the same time.
-    if ((err as { code?: string }).code === "P2002") throw new HttpError(409, "Username already taken");
+    // Unique race: two registrations for the same name or email at the same time.
+    if ((err as { code?: string }).code === "P2002") {
+      const target = JSON.stringify((err as { meta?: unknown }).meta ?? "");
+      throw new HttpError(409, target.includes("email") ? "Email already registered" : "Username already taken");
+    }
     throw err;
   }
 }
@@ -145,7 +152,7 @@ export async function getSessionUser(
     select: {
       id: true,
       expiresAt: true,
-      user: { select: { id: true, username: true } },
+      user: { select: { id: true, username: true, email: true } },
     },
   });
 
