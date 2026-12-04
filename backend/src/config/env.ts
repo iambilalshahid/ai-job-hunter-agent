@@ -29,6 +29,8 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().default("gemini-3.8-flash"),
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM: z.string().default("onboarding@resend.dev"),
+  // Resend send endpoint. Only override to point at a local stub for QA.
+  RESEND_API_URL: z.string().url().default("https://api.resend.com/emails"),
   CLOUDINARY_URL: z.string().optional(),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
@@ -40,6 +42,19 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((value) => value === "true"),
+  // Express "trust proxy" (QA-051). Behind Render/Vercel/nginx set the number of proxy hops
+  // (usually 1) so req.ip is the real client IP for rate limits. "true" trusts every
+  // X-Forwarded-For entry (spoofable) — prefer a hop count. Default false (direct connections).
+  TRUST_PROXY: z
+    .string()
+    .default("false")
+    .transform((value): boolean | number | string => {
+      const v = value.trim();
+      if (v === "false" || v === "") return false;
+      if (v === "true") return true;
+      if (/^\d+$/.test(v)) return Number(v);
+      return v; // e.g. "loopback" or a comma-separated subnet list
+    }),
   // Set true in production (HTTPS) so the cookie is SameSite=None; Secure.
   COOKIE_SECURE: z
     .enum(["true", "false"])
