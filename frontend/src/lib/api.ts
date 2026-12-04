@@ -84,7 +84,7 @@ function notifyUnauthorized(path: string): void {
  * sent. Worker calls on :4001 deliberately stay on plain `fetch`.
  */
 async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const res = await apiFetch(path, { ...init, credentials: "include" });
+  const res = await fetch(`${API_URL}${path}`, { ...init, credentials: "include" });
   if (res.status === 401) notifyUnauthorized(path.split("?")[0] ?? path);
   return res;
 }

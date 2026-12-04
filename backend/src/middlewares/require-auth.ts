@@ -1,4 +1,5 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
+import type { AuthUser } from "../types";
 import { clearSessionCookie, readSessionToken } from "../lib/cookies";
 import { HttpError } from "./error-handler";
 import { getSessionUser } from "../services/auth.service";
@@ -26,3 +27,9 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+/** The signed-in user on a route mounted behind requireAuth; every data query is scoped by its id. */
+export function authUser(req: Request): AuthUser {
+  if (!req.user) throw new HttpError(401, "Authentication required");
+  return req.user;
+}

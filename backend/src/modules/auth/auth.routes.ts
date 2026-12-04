@@ -19,7 +19,7 @@ authRouter.get("/config", async (_req, res, next) => {
 authRouter.post("/register", async (req, res, next) => {
   try {
     const input = parseOrThrow(registerSchema, req.body, "Invalid registration payload");
-    const user = await registerUser(input);
+    const user = await registerUser(input, { ip: req.ip });
     res.status(201).json({ user });
   } catch (err) {
     next(err);

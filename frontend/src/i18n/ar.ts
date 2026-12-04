@@ -13,6 +13,7 @@ export const ar: TranslationDict = {
     whatsapp: "واتساب",
     resumes: "السير الذاتية",
     settings: "الإعدادات",
+    signOut: "تسجيل الخروج",
   },
   common: {
     loading: "جارٍ التحميل...",

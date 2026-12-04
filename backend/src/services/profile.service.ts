@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { normalizeSkills } from "./skill-extractor";
+import { SOFT_LOCATION_REASON_PREFIX } from "./ai/jobAgent";
 
 export const updatePreferencesSchema = z.object({
   extractedSkills: z.array(z.string().max(80)).max(50).optional(),
@@ -38,11 +39,23 @@ function safeParseStringArray(raw: string): string[] {
   }
 }
 
-export async function getOrCreateUserProfile() {
-  const existing = await prisma.userProfile.findFirst({ orderBy: { id: "asc" } });
+/**
+ * Strict location result for a stored job. A job scored while PREFER was active stored
+ * passed=true with the soft-penalty reason (jobAgent.evaluateLocationMatch), so that
+ * reason also counts as a strict failure.
+ */
+function passesStrictLocation(job: { locationMatchPassed: boolean; locationMatchReason: string | null }): boolean {
+  if (!job.locationMatchPassed) return false;
+  return !(job.locationMatchReason ?? "").startsWith(SOFT_LOCATION_REASON_PREFIX);
+}
+
+/** One profile per account, created on first use. */
+export async function getOrCreateUserProfile(userId: number) {
+  const existing = await prisma.userProfile.findUnique({ where: { userId } });
   if (existing) return existing;
   return prisma.userProfile.create({
     data: {
+      userId,
       extractedSkillsJson: "[]",
       baseCity: "Lahore",
       preferredCitiesJson: JSON.stringify(["Lahore"]),
@@ -52,8 +65,8 @@ export async function getOrCreateUserProfile() {
   });
 }
 
-export async function getProfilePreferences(): Promise<ProfilePreferencesDTO> {
-  const profile = await getOrCreateUserProfile();
+export async function getProfilePreferences(userId: number): Promise<ProfilePreferencesDTO> {
+  const profile = await getOrCreateUserProfile(userId);
   return {
     extractedSkills: safeParseStringArray(profile.extractedSkillsJson),
     yearsOfExperience: profile.yearsOfExperience,
@@ -70,9 +83,10 @@ export async function getProfilePreferences(): Promise<ProfilePreferencesDTO> {
 }
 
 export async function updateProfilePreferences(
+  userId: number,
   input: UpdatePreferencesInput,
 ): Promise<{ preferences: ProfilePreferencesDTO; reevaluatedCount: number }> {
-  const existing = await getOrCreateUserProfile();
+  const existing = await getOrCreateUserProfile(userId);
 
   const updated = await prisma.userProfile.update({
     where: { id: existing.id },
@@ -119,6 +133,7 @@ export async function updateProfilePreferences(
   // Zero-cost instant re-evaluation of non-applied, non-scam jobs using stored scores/location flags.
   const candidates = await prisma.job.findMany({
     where: {
+      userId,
       isJobPosting: true,
       isSuspectedScam: false,
       status: { in: ["PENDING", "PENDING_LINK", "SKIPPED"] },
@@ -128,6 +143,7 @@ export async function updateProfilePreferences(
       status: true,
       overallScore: true,
       locationMatchPassed: true,
+      locationMatchReason: true,
       applyChannel: true,
       applyEmail: true,
       applyUrl: true,
@@ -136,7 +152,9 @@ export async function updateProfilePreferences(
 
   let reevaluatedCount = 0;
   for (const job of candidates) {
-    const locationOk = preferences.locationStrictness === "PREFER" ? true : job.locationMatchPassed;
+    // QA-047: locationMatchPassed is the scorer's result and is never rewritten here; the
+    // effective check is derived from it + the current strictness on every re-evaluation.
+    const locationOk = preferences.locationStrictness === "PREFER" ? true : passesStrictLocation(job);
     const passes = locationOk && job.overallScore >= preferences.minMatchScore;
 
     let nextStatus = job.status;
@@ -151,7 +169,7 @@ export async function updateProfilePreferences(
     if (nextStatus !== job.status) {
       await prisma.job.update({
         where: { id: job.id },
-        data: { status: nextStatus, locationMatchPassed: locationOk },
+        data: { status: nextStatus },
       });
       reevaluatedCount++;
     }

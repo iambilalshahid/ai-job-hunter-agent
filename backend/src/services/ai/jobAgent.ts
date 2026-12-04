@@ -4,6 +4,9 @@ import { prisma } from "../../lib/prisma";
 import type { JobStatus } from "../../types";
 import type { ProfilePreferencesDTO } from "../profile.service";
 
+/** Start of locationMatchReason when an out-of-city job passed only because of PREFER (QA-047). */
+export const SOFT_LOCATION_REASON_PREFIX = "Outside preferred cities";
+
 const STACK_ALIASES: Record<string, string[]> = {
   mern: ["MongoDB", "Express.js", "React", "Node.js"],
   mean: ["MongoDB", "Express.js", "Angular", "Node.js"],
@@ -74,7 +77,7 @@ export function evaluateLocationMatch(
     return {
       passed: true,
       score: 35,
-      reason: "Outside preferred cities (soft penalty applied)",
+      reason: `${SOFT_LOCATION_REASON_PREFIX} (soft penalty applied)`,
     };
   }
 

@@ -1,19 +1,30 @@
 import { createHash, randomBytes } from "node:crypto";
 import { env } from "../config/env";
 import { prisma } from "../lib/prisma";
+import { createFixedWindowLimiter } from "../lib/rate-limit";
 import { HttpError } from "../middlewares/error-handler";
 import type { AuthUser } from "../types";
 import type { ChangePasswordInput, LoginInput, RegisterInput } from "../validation";
 
 const FAILURE_WINDOW_MS = 15 * 60 * 1000;
-const MAX_FAILURES = 5;
+const MAX_FAILURES = 5; // per username + IP
+const MAX_IP_FAILURES = 20; // per IP, any username (stops username spraying)
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+const MAX_REGISTRATIONS = 5; // sign-up attempts per IP per hour (each costs an argon2 hash)
 const SESSION_TTL_MS = env.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
 
-type FailureBucket = { count: number; resetAt: number };
+// In-memory, single-process limits (lib/rate-limit sweeps expired buckets). Restarting the
+// API clears them. req.ip is only the real client IP behind a proxy when TRUST_PROXY is set.
+const loginFailures = createFixedWindowLimiter(MAX_FAILURES, FAILURE_WINDOW_MS);
+const ipLoginFailures = createFixedWindowLimiter(MAX_IP_FAILURES, FAILURE_WINDOW_MS);
+const registrations = createFixedWindowLimiter(MAX_REGISTRATIONS, REGISTER_WINDOW_MS);
 
-// In-memory is enough for a single-process dashboard: 5 failed logins per
-// username+IP per 15 minutes. Restarting the API clears the counters.
-const loginFailures = new Map<string, FailureBucket>();
+/**
+ * QA-050: argon2 verify must run even for unknown usernames, or response time reveals
+ * which accounts exist. One dummy hash with the same parameters as real ones (Bun's
+ * argon2id defaults, as used by registerUser) is created once at startup.
+ */
+const dummyPasswordHash = Bun.password.hash(randomBytes(32).toString("base64url"), { algorithm: "argon2id" });
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -31,37 +42,32 @@ function failureKey(username: string, ip: string | undefined): string {
   return `${normalizeUsername(username)}|${ip ?? "unknown"}`;
 }
 
-function assertLoginAllowed(key: string): void {
-  const bucket = loginFailures.get(key);
-  if (!bucket) return;
-  if (bucket.resetAt <= Date.now()) {
-    loginFailures.delete(key);
-    return;
-  }
-  if (bucket.count >= MAX_FAILURES) {
-    const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - Date.now()) / 1000));
-    throw new HttpError(429, "Too many failed login attempts. Try again later.", {
-      "Retry-After": String(retryAfter),
-    });
-  }
+function ipKey(ip: string | undefined): string {
+  return ip ?? "unknown";
 }
 
-function recordLoginFailure(key: string): void {
-  const now = Date.now();
-  const bucket = loginFailures.get(key);
-  if (!bucket || bucket.resetAt <= now) {
-    loginFailures.set(key, { count: 1, resetAt: now + FAILURE_WINDOW_MS });
-    return;
-  }
-  bucket.count += 1;
+function tooManyRequests(message: string, retryAfter: number): HttpError {
+  return new HttpError(429, message, { "Retry-After": String(retryAfter) });
 }
 
-function clearLoginFailures(key: string): void {
-  loginFailures.delete(key);
+function assertLoginAllowed(key: string, ip: string): void {
+  const retryAfter = loginFailures.retryAfter(key) ?? ipLoginFailures.retryAfter(ip);
+  if (retryAfter !== null) throw tooManyRequests("Too many failed login attempts. Try again later.", retryAfter);
 }
 
-export async function registerUser(input: RegisterInput): Promise<AuthUser> {
+function recordLoginFailure(key: string, ip: string): void {
+  loginFailures.hit(key);
+  ipLoginFailures.hit(ip);
+}
+
+export async function registerUser(input: RegisterInput, context: { ip?: string } = {}): Promise<AuthUser> {
   const username = normalizeUsername(input.username);
+
+  // QA-051: every sign-up attempt from one IP counts, before any DB or hashing work.
+  const ip = ipKey(context.ip);
+  const retryAfter = registrations.retryAfter(ip);
+  if (retryAfter !== null) throw tooManyRequests("Too many sign-up attempts. Try again later.", retryAfter);
+  registrations.hit(ip);
 
   const existingCount = await prisma.user.count();
   if (existingCount > 0 && !env.AUTH_ALLOW_SIGNUP) {
@@ -92,20 +98,26 @@ export async function loginUser(
 ): Promise<{ token: string; expiresAt: Date; user: AuthUser }> {
   const username = normalizeUsername(input.username);
   const key = failureKey(username, context.ip);
+  const ip = ipKey(context.ip);
 
   // Check before doing any hashing work so brute force stays cheap to refuse.
-  assertLoginAllowed(key);
+  assertLoginAllowed(key, ip);
 
   const user = await prisma.user.findUnique({ where: { username } });
-  const passwordOk = user ? await Bun.password.verify(input.password, user.passwordHash) : false;
+  const passwordOk = user
+    ? await Bun.password.verify(input.password, user.passwordHash)
+    : await Bun.password.verify(input.password, await dummyPasswordHash).then(() => false);
 
   if (!user || !passwordOk) {
-    recordLoginFailure(key);
+    recordLoginFailure(key, ip);
     // Generic message on purpose: never reveal whether the username exists.
     throw new HttpError(401, "Invalid username or password");
   }
 
-  clearLoginFailures(key);
+  // Only the username+IP bucket: a login to an attacker's own account must not reset the IP bucket.
+  loginFailures.clear(key);
+  // QA-062: drop this user's expired sessions on every login (the periodic purge catches the rest).
+  await prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
@@ -153,6 +165,12 @@ export async function isSignupOpen(): Promise<boolean> {
   return (await prisma.user.count()) === 0;
 }
 
+/** QA-062: expired Session rows were only removed when that exact cookie came back. */
+export async function purgeExpiredSessions(): Promise<number> {
+  const result = await prisma.session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+  return result.count;
+}
+
 export async function logoutSession(sessionId: string | undefined): Promise<void> {
   if (!sessionId) return;
   await prisma.session.delete({ where: { id: sessionId } }).catch(() => undefined);
@@ -163,6 +181,10 @@ export async function changePassword(
   currentSessionId: string | undefined,
   input: ChangePasswordInput,
 ): Promise<void> {
+  if (input.newPassword === input.currentPassword) {
+    throw new HttpError(400, "New password must be different from the current password");
+  }
+
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new HttpError(401, "Authentication required");
 

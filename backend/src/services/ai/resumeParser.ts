@@ -47,10 +47,10 @@ export async function parseResumeWithGemini(
 }
 
 /**
- * Persists extracted resume profile fields to the singleton UserProfile row (id=1).
+ * Persists extracted resume profile fields to the given account's UserProfile.
  */
-export async function syncResumeToUserProfile(parsed: ParsedResumeResult): Promise<void> {
-  const existing = await prisma.userProfile.findFirst({ orderBy: { id: "asc" } });
+export async function syncResumeToUserProfile(userId: number, parsed: ParsedResumeResult): Promise<void> {
+  const existing = await prisma.userProfile.findUnique({ where: { userId } });
   const skillsJson = JSON.stringify(normalizeSkills(parsed.skills));
 
   if (existing) {
@@ -67,6 +67,7 @@ export async function syncResumeToUserProfile(parsed: ParsedResumeResult): Promi
   } else {
     await prisma.userProfile.create({
       data: {
+        userId,
         extractedSkillsJson: skillsJson,
         yearsOfExperience: parsed.yearsOfExperience,
         primaryRole: parsed.primaryRole,

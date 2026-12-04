@@ -2,6 +2,7 @@ import {
   BriefcaseIcon,
   FileTextIcon,
   LayersIcon,
+  LogOutIcon,
   MoonIcon,
   SendIcon,
   SettingsIcon,
@@ -9,16 +10,21 @@ import {
 } from "@animateicons/react/lucide";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { LiquidNavbar, type LiquidNavItem } from "@/components/ui/liquid-glass-navbar";
+import { useLogoutMutation } from "@/hooks/use-auth";
 import { useI18n } from "@/i18n";
 import { useTheme } from "@/lib/theme";
 
 const ROUTES = ["/", "/applications", "/whatsapp", "/resumes", "/settings"] as const;
+// Action items sit after the route items; their indexes must follow ROUTES.
+const THEME_INDEX = ROUTES.length;
+const SIGN_OUT_INDEX = ROUTES.length + 1;
 
 export function AppDock() {
   const { t } = useI18n();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const logoutMutation = useLogoutMutation();
 
   const activeIndex = ROUTES.findIndex((to) =>
     to === "/" ? pathname === "/" : pathname.startsWith(to),
@@ -40,6 +46,7 @@ export function AppDock() {
         ),
       fx: "pop",
     },
+    { label: t.nav.signOut, icon: <LogOutIcon size={17} color="currentColor" />, fx: "pop" },
   ];
 
   return (
@@ -51,8 +58,15 @@ export function AppDock() {
           tone={theme}
           compact={false}
           onChange={(index) => {
-            if (index === 5) {
+            if (index === THEME_INDEX) {
               toggleTheme();
+              return;
+            }
+            if (index === SIGN_OUT_INDEX) {
+              if (logoutMutation.isPending) return;
+              logoutMutation.mutate(undefined, {
+                onSuccess: () => void navigate({ to: "/login" }),
+              });
               return;
             }
             const to = ROUTES[index];

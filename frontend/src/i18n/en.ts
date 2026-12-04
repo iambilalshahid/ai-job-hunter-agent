@@ -13,6 +13,7 @@ export const en: TranslationDict = {
     whatsapp: "WhatsApp",
     resumes: "Resumes",
     settings: "Settings",
+    signOut: "Sign out",
   },
   common: {
     loading: "Loading...",
