@@ -1,8 +1,7 @@
 import { Router } from "express";
 import { resolveIngestKey } from "../../services/ingest-key.service";
 import { getJobById, ingestJob, listJobs, simulateJob } from "../../services/jobs.service";
-import { JobStatus } from "../../types";
-import { ingestSchema, parseOrThrow } from "../../validation";
+import { idParamSchema, ingestSchema, listJobsQuerySchema, parseOrThrow, simulateJobSchema } from "../../validation";
 import { authUser, requireAuth } from "../../middlewares/require-auth";
 
 export const jobsRouter = Router();
@@ -35,7 +34,7 @@ jobsRouter.use(requireAuth);
 
 jobsRouter.post("/simulate", async (req, res, next) => {
   try {
-    const body = (req.body ?? {}) as { rawText?: string; imageBase64?: string; imageMimeType?: string };
+    const body = parseOrThrow(simulateJobSchema, req.body ?? {}, "Invalid simulate payload");
     const job = await simulateJob(authUser(req).id, body);
     res.status(201).json(job);
   } catch (err) {
@@ -45,14 +44,8 @@ jobsRouter.post("/simulate", async (req, res, next) => {
 
 jobsRouter.get("/", async (req, res, next) => {
   try {
-    const statusParam = typeof req.query.status === "string" ? req.query.status : undefined;
-    const status = statusParam && statusParam !== "ALL" && statusParam in JobStatus ? (statusParam as JobStatus) : undefined;
-    const page = typeof req.query.page === "string" ? Number.parseInt(req.query.page, 10) : 1;
-    const limit = typeof req.query.limit === "string" ? Number.parseInt(req.query.limit, 10) : 12;
-    const search = typeof req.query.search === "string" ? req.query.search : undefined;
-    const hideNoise = req.query.hideNoise !== "false";
-
-    res.json(await listJobs(authUser(req).id, { page, limit, status, search, hideNoise }));
+    const query = parseOrThrow(listJobsQuerySchema, req.query, "Invalid jobs query");
+    res.json(await listJobs(authUser(req).id, query));
   } catch (err) {
     next(err);
   }
@@ -60,11 +53,7 @@ jobsRouter.get("/", async (req, res, next) => {
 
 jobsRouter.get("/:id", async (req, res, next) => {
   try {
-    const id = Number.parseInt(req.params.id, 10);
-    if (!Number.isFinite(id) || id <= 0) {
-      res.status(400).json({ error: "Invalid job id" });
-      return;
-    }
+    const id = parseOrThrow(idParamSchema, req.params.id, "Invalid job id");
     res.json(await getJobById(authUser(req).id, id));
   } catch (err) {
     next(err);
